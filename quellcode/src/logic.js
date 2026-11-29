@@ -1,0 +1,436 @@
+// Datenmodell, Demodaten, Migration und Berechnungen der Notenliste (Version 2)
+
+export const STORAGE_KEY = 'notenliste.v2';
+export const LEGACY_KEY = 'notenliste.v1';
+
+export const LESSON_GRADES = [
+  { key: '++', value: 1, label: '++' },
+  { key: '+', value: 2, label: '+' },
+  { key: 'o', value: 3, label: 'o' },
+  { key: '-', value: 4, label: '-' },
+  { key: '--', value: 5, label: '--' },
+  { key: 'fehlt', value: null, label: 'Fehlt' },
+];
+export const GRADE_VALUE = { '++': 1, '+': 2, o: 3, '-': 4, '--': 5, fehlt: null };
+
+export const TAG_CATS = {
+  pos: { label: 'Positiv' },
+  orga: { label: 'Orga' },
+  stoer: { label: 'Störung' },
+};
+
+export const uid = () =>
+  Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+
+const iso = (d) => {
+  const off = d.getTimezoneOffset();
+  return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10);
+};
+export const todayISO = () => iso(new Date());
+const isoDaysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return iso(d); };
+
+export function currentSchoolYear(date = new Date()) {
+  const y = date.getFullYear();
+  const start = date.getMonth() >= 7 ? y : y - 1; // Schuljahr beginnt im August
+  return `${start}/${String((start + 1) % 100).padStart(2, '0')}`;
+}
+export function shiftSchoolYear(sy, delta) {
+  const start = Number(String(sy).slice(0, 4)) + delta;
+  return `${start}/${String((start + 1) % 100).padStart(2, '0')}`;
+}
+export const currentHalf = (date = new Date()) => (date.getMonth() >= 7 || date.getMonth() === 0 ? 1 : 2);
+
+export const fmtDate = (s) => { if (!s) return ''; const [y, m, d] = s.split('-'); return `${d}.${m}.${y}`; };
+export const fmtDateShort = (s) => { if (!s) return ''; const [, m, d] = s.split('-'); return `${d}.${m}.`; };
+export const weekday = (s) => (s ? ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][new Date(s + 'T12:00:00').getDay()] : '');
+export const fmtNum = (n, digits = 2) => (n == null || Number.isNaN(n) ? '–' : n.toFixed(digits).replace('.', ','));
+
+export function parseGrade(raw) {
+  if (raw == null) return { ok: true, value: null };
+  const s = String(raw).trim().replace(/\s+/g, '').replace('–', '-').replace(',', '.');
+  if (s === '') return { ok: true, value: null };
+  let v;
+  const t = s.match(/^([1-6])([+-])$/);
+  if (t) v = Number(t[1]) + (t[2] === '+' ? -0.3 : 0.3);
+  else if (/^\d(\.\d{1,2})?$/.test(s)) v = Number(s);
+  else return { ok: false };
+  v = Math.round(v * 10) / 10;
+  if (v < 1 || v > 6) return { ok: false };
+  return { ok: true, value: v };
+}
+
+export const subjectKey = (s) => {
+  const k = String(s || '').trim().toLowerCase();
+  if (k === 'mathe' || k === 'm') return 'mathematik';
+  if (k === 'e' || k === 'engl') return 'englisch';
+  if (k === 'd') return 'deutsch';
+  return k;
+};
+
+export const defaultSettings = () => ({ kaShare: 50, lzkShare: 30 });
+export const defaultPrefs = () => ({ egLower: 3.0, egUpper: 3.6, eg7double: true, egSubject: 'Mathematik' });
+
+export const TAGS_SEED = 2;
+export const defaultTags = () => [
+  { id: 't_gm', label: 'Gute Mitarbeit', cat: 'pos' },
+  { id: 't_te', label: 'Tolle Erklärung', cat: 'pos' },
+  { id: 't_ha', label: 'Hilft anderen', cat: 'pos' },
+  { id: 't_vb', label: 'Vorbereitet', cat: 'pos' },
+  { id: 't_gf', label: 'Gute Frage', cat: 'pos' },
+  { id: 't_sg', label: 'Selbstständig gearbeitet', cat: 'pos' },
+  { id: 't_tp', label: 'An der Tafel präsentiert', cat: 'pos' },
+  { id: 't_hf', label: 'Heft fehlt', cat: 'orga' },
+  { id: 't_mf', label: 'Material fehlt', cat: 'orga' },
+  { id: 't_hv', label: 'HA vergessen', cat: 'orga' },
+  { id: 't_vs', label: 'Verspätet', cat: 'orga' },
+  { id: 't_tr', label: 'Taschenrechner fehlt', cat: 'orga' },
+  { id: 't_uf', label: 'Unterschrift fehlt', cat: 'orga' },
+  { id: 't_ab', label: 'Arbeitsblatt fehlt', cat: 'orga' },
+  { id: 't_mg', label: 'Massiv gestört', cat: 'stoer' },
+  { id: 't_hd', label: 'Handy', cat: 'stoer' },
+  { id: 't_av', label: 'Arbeitsverweigerung', cat: 'stoer' },
+  { id: 't_rr', label: 'Reinrufen', cat: 'stoer' },
+  { id: 't_ng', label: 'Nebengespräche', cat: 'stoer' },
+  { id: 't_rl', label: 'Respektlos', cat: 'stoer' },
+];
+const NEW_IN_SEED_2 = ['t_gf', 't_sg', 't_tp', 't_tr', 't_uf', 't_ab', 't_rr', 't_ng', 't_rl'];
+
+export const emptyEntry = () => ({ grade: 'o', tags: [], note: '' });
+
+export function newDraft(studentIds) {
+  const entries = {};
+  studentIds.forEach((id) => (entries[id] = emptyEntry()));
+  return { id: null, date: todayISO(), topic: '', entries };
+}
+
+export function newCourse({ name, subject, grade, schoolYear, studentIds = [] }) {
+  return {
+    id: 'k' + uid(), name, subject, grade: Number(grade) || null, schoolYear: schoolYear || currentSchoolYear(),
+    archived: false, archivedAt: null, studentIds, settings: defaultSettings(), lessons: [], exams: [], draft: null,
+    finalized: {}, createdAt: todayISO(),
+  };
+}
+
+/* ---------- Demodaten ---------- */
+
+export function demoState() {
+  const sy = currentSchoolYear();
+  const sy6 = shiftSchoolYear(sy, -1);
+  const sy5 = shiftSchoolYear(sy, -2);
+  const syStart5 = Number(sy5.slice(0, 4));
+  const names = ['Ali K.', 'Ben M.', 'Clara S.', 'Deniz Y.', 'Emma W.', 'Finn H.', 'Greta L.', 'Hamza O.'];
+  const pupils = names.map((name, i) => ({ id: 's' + (i + 1), name }));
+  const ids = pupils.map((p) => p.id);
+  const E = (grade, tags = [], note = '') => ({ grade, tags, note });
+
+  const course = {
+    ...newCourse({ name: '7b', subject: 'Mathematik', grade: 7, schoolYear: sy, studentIds: ids }),
+    id: 'k_7b',
+    lessons: [
+      { id: 'l1', date: isoDaysAgo(15), topic: 'Einführung lineare Funktionen', entries: {
+        s1: E('+', ['t_gm']), s2: E('o'), s3: E('++', ['t_te', 't_gm']), s4: E('-', ['t_vs']),
+        s5: E('+', ['t_vb']), s6: E('o', ['t_tr']), s7: E('+', ['t_gf']), s8: E('--', ['t_mg', 't_rr'], 'Mehrfach ermahnt, Sitzplatz getauscht') } },
+      { id: 'l2', date: isoDaysAgo(13), topic: 'Steigungsdreieck', entries: {
+        s1: E('o'), s2: E('-', ['t_hf', 't_ng']), s3: E('++', ['t_ha']), s4: E('o', ['t_vs']),
+        s5: E('+', ['t_gm']), s6: E('o', ['t_mf']), s7: E('o'), s8: E('-', ['t_hd']) } },
+      { id: 'l3', date: isoDaysAgo(8), topic: 'Funktionsgleichung aufstellen', entries: {
+        s1: E('+', ['t_gm', 't_sg']), s2: E('--', ['t_hv', 't_hd'], 'Handy eingesammelt'), s3: E('+', ['t_tp']), s4: E('o'),
+        s5: E('fehlt'), s6: E('-', ['t_hf']), s7: E('+', ['t_te']), s8: E('o', ['t_uf']) } },
+      { id: 'l4', date: isoDaysAgo(6), topic: 'Übungsstunde: Anwendungsaufgaben', entries: {
+        s1: E('++', ['t_te', 't_ha']), s2: E('-', ['t_hf', 't_av']), s3: E('++', ['t_gm']), s4: E('+', ['t_gm'], 'Deutlich engagierter als zuletzt'),
+        s5: E('+', ['t_gm']), s6: E('o', ['t_mf']), s7: E('o', ['t_ng']), s8: E('o', ['t_vb']) } },
+    ],
+    exams: [
+      { id: 'e1', title: 'KA 1: Lineare Funktionen', type: 'KA', date: isoDaysAgo(3), weight: 1,
+        grades: { s1: 2.3, s2: 4.0, s3: 1.3, s4: 3.9, s5: 2.0, s6: 3.0, s7: 2.7, s8: 4.3 } },
+      { id: 'e2', title: 'LZK: Bruchrechnung', type: 'LZK', date: isoDaysAgo(20), weight: 0.5,
+        grades: { s1: 2.0, s2: 4.5, s3: 1.0, s4: 3.0, s5: 2.5, s6: 3.5, s7: 2.0, s8: null } },
+    ],
+  };
+
+  const archived = {
+    ...newCourse({ name: '6b', subject: 'Mathematik', grade: 6, schoolYear: sy6, studentIds: ids }),
+    id: 'k_6b', archived: true, archivedAt: `${syStart5 + 2}-07-10`,
+    exams: [
+      { id: 'a1', title: 'KA 1: Teilbarkeit', type: 'KA', date: `${syStart5 + 1}-10-15`, weight: 1, grades: { s1: 2.7, s2: 3.3, s3: 1.7, s4: 3.0, s5: 2.0, s6: 3.3, s7: 2.3, s8: 4.7 } },
+      { id: 'a2', title: 'KA 2: Brüche', type: 'KA', date: `${syStart5 + 1}-12-03`, weight: 1, grades: { s1: 2.3, s2: 3.7, s3: 1.3, s4: 3.7, s5: 2.3, s6: 3.0, s7: 2.0, s8: 4.3 } },
+      { id: 'a3', title: 'KA 3: Dezimalzahlen', type: 'KA', date: `${syStart5 + 2}-03-11`, weight: 1, grades: { s1: 2.0, s2: 3.7, s3: 1.0, s4: 3.3, s5: 2.0, s6: 3.0, s7: 2.7, s8: 4.0 } },
+      { id: 'a4', title: 'KA 4: Prozente', type: 'KA', date: `${syStart5 + 2}-05-20`, weight: 1, grades: { s1: 2.3, s2: 4.0, s3: 1.3, s4: 3.0, s5: 1.7, s6: 3.3, s7: 2.3, s8: 3.7 } },
+    ],
+  };
+
+  // Zeugnisnoten Jg. 5 und 6 (5.1, 5.2, 6.1, 6.2) und KA-Noten Jg. 5 je Schüler
+  const zeug = {
+    s1: [3, 2, 3, 2], s2: [3, 3, 3, 4], s3: [1, 1, 2, 1], s4: [4, 4, 3, 3],
+    s5: [2, 2, 2, 2], s6: [3, 3, 3, 3], s7: [2, 3, 2, 2], s8: [4, 5, 4, 4],
+  };
+  const ka5 = {
+    s1: [2.7, 2.3, 2.3], s2: [2.7, 3.0, 3.3], s3: [1.3, 1.0, 1.7], s4: [4.0, 3.7, 4.3],
+    s5: [2.0, 2.3, 1.7], s6: [3.0, 2.7, 3.3], s7: [2.3, 2.7, 3.0], s8: [4.3, 4.7, 4.0],
+  };
+  const history = {};
+  ids.forEach((id) => {
+    const h = [];
+    const z = zeug[id];
+    [[5, 1, sy5], [5, 2, sy5], [6, 1, sy6], [6, 2, sy6]].forEach(([g, half, year], i) => {
+      h.push({ id: `${id}_z${i}`, kind: 'zeugnis', subject: 'Mathematik', grade: g, half, schoolYear: year, value: z[i], courseId: g === 6 ? 'k_6b' : null });
+    });
+    ['KA 1: Natürliche Zahlen', 'KA 2: Geometrie', 'KA 3: Größen'].forEach((title, i) => {
+      h.push({ id: `${id}_k5${i}`, kind: 'ka', subject: 'Mathematik', grade: 5, half: i < 2 ? 1 : 2, schoolYear: sy5, title, value: ka5[id][i], date: `${syStart5 + (i < 2 ? 0 : 1)}-${['10-20', '12-10', '04-22'][i]}` });
+    });
+    archived.exams.forEach((x) => {
+      if (x.grades[id] != null) h.push({ id: `${id}_${x.id}`, kind: 'ka', subject: 'Mathematik', grade: 6, half: x.date.slice(5, 7) >= '08' ? 1 : 2, schoolYear: sy6, title: x.title, value: x.grades[id], date: x.date, courseId: 'k_6b', examId: x.id });
+    });
+    history[id] = h;
+  });
+  archived.finalized = { '1': true, '2': true };
+
+  return {
+    version: 2, isDemo: true, pupils, tags: defaultTags(), tagsSeed: TAGS_SEED,
+    courses: [course, archived], history, prefs: defaultPrefs(),
+  };
+}
+
+export function emptyState() {
+  return { version: 2, pupils: [], tags: defaultTags(), tagsSeed: TAGS_SEED, courses: [], history: {}, prefs: defaultPrefs() };
+}
+
+/* ---------- Laden, Migration, Prüfen ---------- */
+
+export function migrateV1(s) {
+  const sy = currentSchoolYear();
+  const courses = (s.classes || []).map((c) => {
+    const st = s.students.filter((x) => x.classId === c.id);
+    const m = String(c.name).match(/\d+/);
+    return {
+      ...newCourse({ name: c.name, subject: c.subject || '', grade: m ? Number(m[0]) : null, schoolYear: sy, studentIds: st.map((x) => x.id) }),
+      id: c.id,
+      settings: (s.settings && s.settings[c.id]) || defaultSettings(),
+      lessons: s.lessons.filter((l) => l.classId === c.id).map(({ classId, ...l }) => l),
+      exams: s.exams.filter((x) => x.classId === c.id).map(({ classId, ...x }) => x),
+      draft: s.drafts && s.drafts[c.id] ? (({ classId, ...d }) => d)(s.drafts[c.id]) : null,
+    };
+  });
+  return normalize({
+    version: 2, pupils: s.students.map((x) => ({ id: x.id, name: x.name })), tags: s.tags || defaultTags(), tagsSeed: 1,
+    courses, history: {}, prefs: defaultPrefs(),
+  });
+}
+
+export function isValidState(s) {
+  if (!s || typeof s !== 'object') return false;
+  if (s.version === 2) return Array.isArray(s.pupils) && Array.isArray(s.courses);
+  return Array.isArray(s.classes) && Array.isArray(s.students) && Array.isArray(s.lessons) && Array.isArray(s.exams);
+}
+
+export function normalize(s) {
+  if (s.version !== 2) return migrateV1(s);
+  const out = {
+    version: 2,
+    isDemo: !!s.isDemo,
+    pupils: s.pupils || [],
+    tags: Array.isArray(s.tags) ? s.tags : defaultTags(),
+    tagsSeed: s.tagsSeed || 1,
+    courses: (s.courses || []).map((c) => ({ finalized: {}, draft: null, settings: defaultSettings(), lessons: [], exams: [], studentIds: [], ...c })),
+    history: s.history || {},
+    prefs: { ...defaultPrefs(), ...(s.prefs || {}) },
+  };
+  if (out.tagsSeed < TAGS_SEED) {
+    const have = new Set(out.tags.map((t) => t.id));
+    const labels = new Set(out.tags.map((t) => t.label.toLowerCase()));
+    defaultTags().forEach((t) => { if (NEW_IN_SEED_2.includes(t.id) && !have.has(t.id) && !labels.has(t.label.toLowerCase())) out.tags.push(t); });
+    out.tagsSeed = TAGS_SEED;
+  }
+  return out;
+}
+
+export function loadLocal() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) { const s = JSON.parse(raw); if (isValidState(s)) return normalize(s); }
+    const old = localStorage.getItem(LEGACY_KEY);
+    if (old) { const s = JSON.parse(old); if (isValidState(s)) return normalize(s); }
+  } catch (e) { /* Speicher nicht verfügbar */ }
+  return demoState();
+}
+export function saveLocal(s) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); return true; } catch (e) { return false; }
+}
+
+/* ---------- Aufteilung in Sync-Dokumente ---------- */
+
+export function toDocs(s) {
+  const docs = { meta: { version: 2, isDemo: !!s.isDemo, pupils: s.pupils, tags: s.tags, tagsSeed: s.tagsSeed, prefs: s.prefs, courseOrder: s.courses.map((c) => c.id) } };
+  s.courses.forEach((c) => { docs['c_' + c.id] = c; });
+  Object.entries(s.history).forEach(([pid, entries]) => { if (entries && entries.length) docs['h_' + pid] = { pupilId: pid, entries }; });
+  return docs;
+}
+export function fromDocs(docs) {
+  const meta = docs.meta;
+  if (!meta) return null;
+  const courses = [];
+  const history = {};
+  Object.entries(docs).forEach(([id, d]) => {
+    if (id.startsWith('c_')) courses.push(d);
+    else if (id.startsWith('h_')) history[d.pupilId] = d.entries || [];
+  });
+  const order = meta.courseOrder || [];
+  courses.sort((a, b) => {
+    const ia = order.indexOf(a.id), ib = order.indexOf(b.id);
+    return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib);
+  });
+  return normalize({ version: 2, isDemo: meta.isDemo, pupils: meta.pupils, tags: meta.tags, tagsSeed: meta.tagsSeed, prefs: meta.prefs, courses, history });
+}
+
+export function stableStringify(v) {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);
+  if (Array.isArray(v)) return '[' + v.map(stableStringify).join(',') + ']';
+  return '{' + Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + stableStringify(v[k])).join(',') + '}';
+}
+
+/* ---------- Berechnungen ---------- */
+
+const wavg = (pairs) => {
+  let sw = 0, sv = 0;
+  pairs.forEach(([v, w]) => { if (v != null && w > 0) { sv += v * w; sw += w; } });
+  return sw > 0 ? sv / sw : null;
+};
+const mix = (a, b, shareA) => {
+  if (a == null && b == null) return null;
+  if (a == null) return b;
+  if (b == null) return a;
+  return a * shareA + b * (1 - shareA);
+};
+export const roundReport = (v) => (v == null ? null : Math.min(6, Math.max(1, Math.floor(v + 0.5 + 1e-9))));
+export const isKipp = (v) => {
+  if (v == null) return false;
+  const f = Math.round((v - Math.floor(v)) * 100);
+  return f >= 40 && f <= 60;
+};
+
+export function computeStudent(pid, course, tagsById) {
+  const settings = course.settings || defaultSettings();
+  const sorted = [...course.lessons].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const lessonVals = [];
+  let missing = 0;
+  const tagCount = {};
+  sorted.forEach((l) => {
+    const e = l.entries[pid];
+    if (!e) return;
+    if (e.grade === 'fehlt') missing++;
+    const v = GRADE_VALUE[e.grade];
+    if (v != null) lessonVals.push(v);
+    (e.tags || []).forEach((t) => { if (tagsById[t]) tagCount[t] = (tagCount[t] || 0) + 1; });
+  });
+  const lessonAvg = lessonVals.length ? lessonVals.reduce((a, b) => a + b, 0) / lessonVals.length : null;
+  const kaAvg = wavg(course.exams.filter((x) => x.type === 'KA').map((x) => [x.grades[pid], Number(x.weight) || 0]));
+  const lzkAvg = wavg(course.exams.filter((x) => x.type === 'LZK').map((x) => [x.grades[pid], Number(x.weight) || 0]));
+  const somi = mix(lzkAvg, lessonAvg, settings.lzkShare / 100);
+  const total = mix(kaAvg, somi, settings.kaShare / 100);
+  let trend = null;
+  if (lessonVals.length >= 2) {
+    const h = Math.floor(lessonVals.length / 2);
+    const a = lessonVals.slice(0, h).reduce((x, y) => x + y, 0) / h;
+    const b = lessonVals.slice(lessonVals.length - h).reduce((x, y) => x + y, 0) / h;
+    const d = a - b;
+    trend = d >= 0.25 ? 'up' : d <= -0.25 ? 'down' : 'flat';
+  }
+  const tagList = Object.entries(tagCount).map(([id, n]) => ({ tag: tagsById[id], n }))
+    .sort((a, b) => b.n - a.n || a.tag.label.localeCompare(b.tag.label, 'de'));
+  return { lessonAvg, lessonCount: lessonVals.length, missing, lzkAvg, kaAvg, somi, total, report: roundReport(total), kipp: isKipp(total), trend, tagList };
+}
+
+export const sortByName = (list) => [...list].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+
+export function coursePupils(state, course) {
+  const byId = Object.fromEntries(state.pupils.map((p) => [p.id, p]));
+  return sortByName(course.studentIds.map((id) => byId[id]).filter(Boolean));
+}
+
+// Halbjahr festschreiben: Zeugnisnoten und KA-Noten in die Schülerakte übernehmen
+export function finalizeHalf(state, courseId, half, finals, withKA) {
+  const c = state.courses.find((x) => x.id === courseId);
+  if (!c) return;
+  c.studentIds.forEach((pid) => {
+    const list = (state.history[pid] = state.history[pid] || []);
+    const v = finals[pid];
+    const zid = `${pid}_${c.id}_z${half}`;
+    const i = list.findIndex((e) => e.id === zid);
+    if (v != null) {
+      const entry = { id: zid, kind: 'zeugnis', subject: c.subject, grade: c.grade, half, schoolYear: c.schoolYear, value: v, courseId: c.id };
+      if (i >= 0) list[i] = entry; else list.push(entry);
+    } else if (i >= 0) list.splice(i, 1);
+    if (withKA) {
+      c.exams.filter((x) => x.type === 'KA').forEach((x) => {
+        const kid = `${pid}_${c.id}_${x.id}`;
+        const j = list.findIndex((e) => e.id === kid);
+        const g = x.grades[pid];
+        if (g == null) { if (j >= 0) list.splice(j, 1); return; }
+        const entry = { id: kid, kind: 'ka', subject: c.subject, grade: c.grade, half: halfOfDate(x.date), schoolYear: c.schoolYear, title: x.title, value: g, date: x.date, courseId: c.id, examId: x.id };
+        if (j >= 0) list[j] = entry; else list.push(entry);
+      });
+    }
+  });
+  c.finalized = { ...(c.finalized || {}), [half]: true };
+}
+export const halfOfDate = (d) => { const m = Number(String(d).slice(5, 7)); return m >= 8 || m === 1 ? 1 : 2; };
+
+export const periodKey = (e) => (Number(e.grade) || 0) * 10 + (Number(e.half) || 1);
+export const periodLabel = (e) => `${e.grade || '?'}.${e.half || 1}`;
+
+// Entwicklung eines Schülers in einem Fach bis zu einem Jahrgang (für die E/G-Einstufung)
+export function developmentFor(state, pid, subject, maxGrade, prefs, tagsById) {
+  const key = subjectKey(subject);
+  const hist = (state.history[pid] || []).filter((e) => subjectKey(e.subject) === key && (!maxGrade || !e.grade || e.grade <= maxGrade));
+  const zeugnis = hist.filter((e) => e.kind === 'zeugnis').sort((a, b) => periodKey(a) - periodKey(b));
+  const ka = hist.filter((e) => e.kind === 'ka');
+  // laufende Kurse: noch nicht festgeschriebene KAs und aktueller Schnitt
+  const live = [];
+  state.courses.filter((c) => !c.archived && subjectKey(c.subject) === key && c.studentIds.includes(pid) && (!maxGrade || !c.grade || c.grade <= maxGrade)).forEach((c) => {
+    c.exams.filter((x) => x.type === 'KA' && x.grades[pid] != null && !ka.some((e) => e.examId === x.id && e.courseId === c.id))
+      .forEach((x) => ka.push({ id: 'live_' + x.id, kind: 'ka', subject: c.subject, grade: c.grade, half: halfOfDate(x.date), title: x.title, value: x.grades[pid], date: x.date, live: true }));
+    const r = computeStudent(pid, c, tagsById);
+    if (r.total != null) live.push({ grade: c.grade, half: currentHalf(), value: r.total, course: c });
+  });
+  const w = (g) => (prefs.eg7double && Number(g) === Number(maxGrade) ? 2 : 1);
+  const zPairs = zeugnis.map((e) => [e.value, w(e.grade)]);
+  // aktueller Schnitt zählt wie eine Zeugnisnote, solange das Halbjahr nicht festgeschrieben ist
+  const liveUsed = live.filter((l) => !zeugnis.some((z) => z.grade === l.grade && z.half === l.half));
+  liveUsed.forEach((l) => zPairs.push([l.value, w(l.grade)]));
+  const zAvg = wavg(zPairs);
+  const kaAvg = wavg(ka.map((e) => [e.value, w(e.grade)]));
+  const parts = [zAvg, kaAvg].filter((v) => v != null);
+  const score = parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : null;
+  // Entwicklung: lineare Steigung der Zeugnisnoten über die Halbjahre (negativ = besser)
+  const pts = [...zeugnis.map((e) => [periodIndex(e), e.value]), ...liveUsed.map((l) => [periodIndex(l), l.value])];
+  let slope = null;
+  if (pts.length >= 3) {
+    const n = pts.length, mx = pts.reduce((a, p) => a + p[0], 0) / n, my = pts.reduce((a, p) => a + p[1], 0) / n;
+    const num = pts.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0);
+    const den = pts.reduce((a, p) => a + (p[0] - mx) ** 2, 0);
+    slope = den ? num / den : 0;
+  }
+  const trend = slope == null ? null : slope <= -0.15 ? 'up' : slope >= 0.15 ? 'down' : 'flat';
+  let suggestion = null;
+  if (score != null) suggestion = score <= prefs.egLower ? 'E' : score >= prefs.egUpper ? 'G' : '?';
+  const kaByGrade = {};
+  ka.forEach((e) => { (kaByGrade[e.grade] = kaByGrade[e.grade] || []).push(e.value); });
+  return { zeugnis, ka, liveUsed, zAvg, kaAvg, score, trend, suggestion, kaByGrade };
+}
+const periodIndex = (e) => (Number(e.grade) || 0) * 2 + ((Number(e.half) || 1) - 1);
+
+export function buildCSV(rows) {
+  const trendTxt = { up: 'steigend', flat: 'konstant', down: 'fallend' };
+  const head = ['Schüler', 'Bewertete Stunden', 'Fehlstunden', 'Stundenschnitt', 'LZK-Schnitt', 'SoMi', 'Schriftlich (KA)', 'Gesamt', 'Zeugnis-Vorschlag', 'Kipp-Kandidat', 'Tendenz', 'Bausteine'];
+  return csv([head, ...rows.map(({ pupil, r }) => [
+    pupil.name, r.lessonCount, r.missing, fmtNum(r.lessonAvg), fmtNum(r.lzkAvg), fmtNum(r.somi), fmtNum(r.kaAvg), fmtNum(r.total),
+    r.report ?? '', r.kipp ? 'ja' : '', r.trend ? trendTxt[r.trend] : '', r.tagList.map((t) => `${t.n}x ${t.tag.label}`).join(', '),
+  ])]);
+}
+export function csv(lines) {
+  const esc = (v) => {
+    const s = v == null || v === '–' ? '' : String(v);
+    return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  return '﻿' + lines.map((l) => l.map(esc).join(';')).join('\r\n');
+}

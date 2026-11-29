@@ -1,0 +1,757 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Plus, Trash2, Pencil, Check, X, ChevronLeft, ChevronRight, History, Save, Users, BookOpen,
+  AlertTriangle, FileSpreadsheet, TrendingUp, TrendingDown, ArrowRight, Archive, ArchiveRestore, Lock, FolderOpen, UserMinus,
+} from 'lucide-react';
+import * as L from './logic.js';
+import {
+  LESSON_STYLE, LESSON_BTN_ACTIVE, CHIP, gradeTone, btn, btnPrimary, btnGhost, btnDanger, input, card, label,
+  Modal, ConfirmButton, TrendIcon, TagPill, EmptyState, Segmented,
+} from './ui.jsx';
+
+const useCourseUpdate = (update, course) => (fn) => update((s) => { const c = s.courses.find((x) => x.id === course.id); if (c) fn(c, s); });
+
+/* ---------- Stunden-Bewertung ---------- */
+
+export function LessonTab({ state, update, notify, course, pupils, tagsById, goTab }) {
+  const [openSid, setOpenSid] = useState(null);
+  const [justSaved, setJustSaved] = useState(false);
+  const upd = useCourseUpdate(update, course);
+  if (!pupils.length) return <EmptyState icon={<Users />} title={`${course.name} hat noch keine Schüler`} text="Füge Schüler einzeln, per Liste oder aus einem anderen Kurs hinzu." action={<button className={btnPrimary} onClick={() => goTab('kurs')}><Plus size={18} />Schüler hinzufügen</button>} />;
+
+  const ids = pupils.map((p) => p.id);
+  const draft = course.draft || L.newDraft(ids);
+  const entryOf = (pid) => draft.entries[pid] || L.emptyEntry();
+  const setDraft = (fn) => upd((c) => { if (!c.draft) c.draft = L.newDraft(c.studentIds); fn(c.draft); });
+  const setEntry = (pid, fn) => setDraft((d) => { if (!d.entries[pid]) d.entries[pid] = L.emptyEntry(); fn(d.entries[pid]); });
+
+  const lessons = [...course.lessons].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const sameDay = !draft.id && lessons.find((l) => l.date === draft.date);
+  const counts = { pos: 0, neg: 0, neutral: 0, fehlt: 0 };
+  ids.forEach((id) => {
+    const g = entryOf(id).grade;
+    if (g === '++' || g === '+') counts.pos++; else if (g === '-' || g === '--') counts.neg++; else if (g === 'fehlt') counts.fehlt++; else counts.neutral++;
+  });
+
+  const finish = () => {
+    upd((c) => {
+      const d = c.draft || L.newDraft(c.studentIds);
+      const entries = {};
+      c.studentIds.forEach((id) => { entries[id] = d.entries[id] || L.emptyEntry(); });
+      const lesson = { id: d.id || L.uid(), date: d.date, topic: (d.topic || '').trim(), entries };
+      const i = c.lessons.findIndex((l) => l.id === lesson.id);
+      if (i >= 0) c.lessons[i] = lesson; else c.lessons.push(lesson);
+      c.draft = null;
+    });
+    setJustSaved(true);
+    setTimeout(() => setJustSaved(false), 1800);
+    notify(draft.id ? `Stunde vom ${L.fmtDate(draft.date)} aktualisiert` : `Stunde vom ${L.fmtDate(draft.date)} gespeichert`);
+  };
+  const editLesson = (l) => {
+    upd((c) => {
+      const entries = structuredClone(l.entries);
+      c.studentIds.forEach((id) => { if (!entries[id]) entries[id] = L.emptyEntry(); });
+      c.draft = { id: l.id, date: l.date, topic: l.topic || '', entries };
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    notify(`Stunde vom ${L.fmtDate(l.date)} zum Bearbeiten geöffnet`);
+  };
+  const idx = pupils.findIndex((p) => p.id === openSid);
+  const open = idx >= 0 ? pupils[idx] : null;
+
+  return (
+    <div className="space-y-6">
+      <section className={`${card} p-4 sm:p-5`}>
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+          <div>
+            <h1 className="font-display text-2xl font-semibold text-slate-900">{draft.id ? 'Stunde bearbeiten' : 'Stunde bewerten'}</h1>
+            <p className="text-slate-500 text-sm">Alle stehen auf <b className="font-mono">o</b>. Tippe nur an, wer auffällt.</p>
+          </div>
+          {draft.id && <button className={btnGhost} onClick={() => upd((c) => { c.draft = null; })}><X size={18} />Bearbeiten beenden</button>}
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-3">
+          <div>
+            <label className={label} htmlFor="lesson-date">Datum</label>
+            <input id="lesson-date" type="date" className={input} value={draft.date} onChange={(e) => setDraft((d) => { d.date = e.target.value || L.todayISO(); })} />
+          </div>
+          <div>
+            <label className={label} htmlFor="lesson-topic">Stundenthema (optional)</label>
+            <input id="lesson-topic" className={input} placeholder="z. B. Lineare Gleichungssysteme" value={draft.topic} onChange={(e) => { const v = e.target.value; setDraft((d) => { d.topic = v; }); }} />
+          </div>
+        </div>
+        {sameDay && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm rounded-xl bg-sky-50 text-sky-900 px-3 py-2">
+            <History size={16} />Für den {L.fmtDate(draft.date)} gibt es schon eine Stunde{sameDay.topic ? ` („${sameDay.topic}“)` : ''}. Speichern legt eine weitere an.
+            <button className="underline font-medium min-h-[44px]" onClick={() => editLesson(sameDay)}>Vorhandene öffnen</button>
+          </div>
+        )}
+      </section>
+
+      <section>
+        <div className="flex flex-wrap items-center gap-2 mb-3 text-sm">
+          <span className="font-semibold text-slate-700">{pupils.length} Schüler</span>
+          <span className="rounded-full bg-emerald-50 text-emerald-800 px-2.5 py-1 tabular-nums">{counts.pos} positiv</span>
+          <span className="rounded-full bg-slate-100 text-slate-600 px-2.5 py-1 tabular-nums">{counts.neutral} neutral</span>
+          <span className="rounded-full bg-amber-50 text-amber-800 px-2.5 py-1 tabular-nums">{counts.neg} negativ</span>
+          <span className="rounded-full bg-slate-100 text-slate-500 px-2.5 py-1 tabular-nums">{counts.fehlt} fehlt</span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          {pupils.map((p) => {
+            const e = entryOf(p.id);
+            const changed = e.grade !== 'o' || e.tags.length || e.note;
+            const tl = e.tags.filter((t) => tagsById[t]);
+            return (
+              <button key={p.id} onClick={() => setOpenSid(p.id)} className={`text-left ${card} p-3 min-h-[92px] flex items-center gap-3 hover:border-sky-300 active:scale-[.99] transition ${changed ? 'ring-1 ring-sky-200' : ''}`}>
+                <span className={`h-14 w-14 shrink-0 rounded-2xl border-2 flex items-center justify-center font-mono font-bold ${e.grade === 'fehlt' ? 'text-xs' : 'text-2xl'} ${LESSON_STYLE[e.grade]}`}>{e.grade}</span>
+                <span className="min-w-0 flex-1">
+                  <span className={`block font-semibold truncate ${e.grade === 'fehlt' ? 'text-slate-400' : 'text-slate-800'}`}>{p.name}</span>
+                  <span className="mt-1 flex flex-wrap gap-1 items-center">
+                    {tl.slice(0, 3).map((t) => <span key={t} className={`h-2 w-2 rounded-full ${CHIP[tagsById[t].cat].dot}`} />)}
+                    {tl.length > 0 && <span className="text-[11px] text-slate-500 leading-tight line-clamp-2">{tl.map((t) => tagsById[t].label).join(', ')}</span>}
+                    {e.note && <span className="text-[11px] text-slate-400 leading-none">· Notiz</span>}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <div className="sticky bottom-[calc(70px+env(safe-area-inset-bottom,0px))] md:bottom-4 z-20 flex justify-center">
+        <button onClick={finish} className={`${btn} min-h-[56px] px-6 text-base shadow-lg ${justSaved ? 'bg-emerald-600 text-white' : 'bg-sky-800 text-white hover:bg-sky-900'}`}>
+          {justSaved ? <><Check size={22} className="pop" />Gespeichert</> : <><Save size={20} />{draft.id ? 'Änderungen speichern' : 'Stunde abschließen & speichern'}</>}
+        </button>
+      </div>
+
+      <section>
+        <h2 className="font-display text-lg font-semibold text-slate-900 mb-2 flex items-center gap-2"><History size={18} className="text-slate-400" />Bewertete Stunden <span className="text-slate-400 font-normal tabular-nums">({lessons.length})</span></h2>
+        {lessons.length === 0 ? <p className="text-slate-500 text-sm">Noch keine Stunde gespeichert.</p> : (
+          <ul className={`${card} divide-y divide-slate-100`}>
+            {lessons.map((l) => {
+              let p = 0, n = 0, f = 0;
+              Object.values(l.entries).forEach((e) => { if (e.grade === '++' || e.grade === '+') p++; else if (e.grade === '-' || e.grade === '--') n++; else if (e.grade === 'fehlt') f++; });
+              return (
+                <li key={l.id} className={`flex flex-wrap items-center gap-3 px-4 py-2.5 ${draft.id === l.id ? 'bg-sky-50' : ''}`}>
+                  <div className="w-24 shrink-0"><div className="font-semibold tabular-nums">{L.fmtDate(l.date)}</div><div className="text-xs text-slate-400">{L.weekday(l.date)}</div></div>
+                  <div className="flex-1 min-w-[140px]">
+                    <div className="text-slate-700 truncate">{l.topic || <span className="text-slate-400">Ohne Thema</span>}</div>
+                    <div className="text-xs text-slate-500 tabular-nums">{p} positiv · {n} negativ · {f} fehlt</div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button className={btnGhost} onClick={() => editLesson(l)} aria-label="Bearbeiten"><Pencil size={17} /><span className="hidden sm:inline">Bearbeiten</span></button>
+                    <ConfirmButton confirmText="Löschen" icon={<Trash2 size={17} />} onConfirm={() => { upd((c) => { c.lessons = c.lessons.filter((x) => x.id !== l.id); if (c.draft && c.draft.id === l.id) c.draft = null; }); notify('Stunde gelöscht'); }}><span className="sr-only">Löschen</span></ConfirmButton>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {open && (
+        <GradeSheet student={open} entry={entryOf(open.id)} tags={state.tags} onClose={() => setOpenSid(null)}
+          onChange={(fn) => setEntry(open.id, fn)}
+          onPrev={idx > 0 ? () => setOpenSid(pupils[idx - 1].id) : null}
+          onNext={idx < pupils.length - 1 ? () => setOpenSid(pupils[idx + 1].id) : null}
+          pos={`${idx + 1} / ${pupils.length}`} />
+      )}
+    </div>
+  );
+}
+
+function GradeSheet({ student, entry, tags, onClose, onChange, onPrev, onNext, pos }) {
+  return (
+    <Modal open onClose={onClose} title={<span className="flex items-baseline gap-2">{student.name}<span className="text-sm font-normal text-slate-400 tabular-nums">{pos}</span></span>}
+      footer={
+        <div className="flex items-center gap-2">
+          <button className={btnGhost} onClick={onPrev} disabled={!onPrev} aria-label="Vorheriger Schüler"><ChevronLeft size={20} /></button>
+          <button className={`${btnGhost} flex-1`} onClick={onNext || onClose}>{onNext ? <>Nächster<ChevronRight size={20} /></> : 'Letzter Schüler'}</button>
+          <button className={`${btnPrimary} flex-1`} onClick={onClose}><Check size={20} />Fertig</button>
+        </div>
+      }>
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+        {L.LESSON_GRADES.map((g) => {
+          const on = entry.grade === g.key;
+          return (
+            <button key={g.key} onClick={() => onChange((e) => { e.grade = g.key; })}
+              className={`rounded-2xl border-2 min-h-[72px] flex flex-col items-center justify-center transition active:scale-95 ${on ? LESSON_BTN_ACTIVE[g.key] : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'}`}>
+              <span className={`font-mono font-bold ${g.key === 'fehlt' ? 'text-base' : 'text-2xl'}`}>{g.label}</span>
+              <span className={`text-[11px] ${on ? 'opacity-90' : 'text-slate-400'}`}>{g.value ? g.value.toFixed(1).replace('.', ',') : 'ohne Wertung'}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-5 space-y-3">
+        {['pos', 'orga', 'stoer'].map((cat) => {
+          const list = tags.filter((t) => t.cat === cat);
+          if (!list.length) return null;
+          return (
+            <div key={cat}>
+              <div className={label}>{L.TAG_CATS[cat].label}</div>
+              <div className="flex flex-wrap gap-2">
+                {list.map((t) => {
+                  const on = entry.tags.includes(t.id);
+                  return (
+                    <button key={t.id} aria-pressed={on} onClick={() => onChange((e) => { e.tags = on ? e.tags.filter((x) => x !== t.id) : [...e.tags, t.id]; })}
+                      className={`min-h-[44px] px-3.5 rounded-full border text-sm font-medium transition active:scale-95 ${on ? CHIP[cat].on : CHIP[cat].off}`}>
+                      {on && <Check size={14} className="inline -mt-0.5 mr-1" />}{t.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-5">
+        <label className={label} htmlFor="entry-note">Notiz (optional)</label>
+        <textarea id="entry-note" rows={2} className={`${input} py-2`} placeholder="Kurze Beobachtung" value={entry.note} onChange={(e) => { const v = e.target.value; onChange((x) => { x.note = v; }); }} />
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- Notenbuch ---------- */
+
+function GradeCell({ value, onCommit, id, disabled }) {
+  const [text, setText] = useState(value == null ? '' : L.fmtNum(value, 1));
+  const [bad, setBad] = useState(false);
+  useEffect(() => { setText(value == null ? '' : L.fmtNum(value, 1)); setBad(false); }, [value]);
+  const commit = () => {
+    const r = L.parseGrade(text);
+    if (!r.ok) { setBad(true); return; }
+    setBad(false);
+    if (r.value !== value) onCommit(r.value);
+    setText(r.value == null ? '' : L.fmtNum(r.value, 1));
+  };
+  return (
+    <input id={id} inputMode="decimal" autoComplete="off" value={text} placeholder="–" disabled={disabled}
+      onChange={(e) => { setText(e.target.value); setBad(false); }} onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault(); commit();
+          const all = [...document.querySelectorAll(`input[data-col="${e.currentTarget.dataset.col}"]`)];
+          const i = all.indexOf(e.currentTarget);
+          if (all[i + 1]) all[i + 1].focus(); else e.currentTarget.blur();
+        }
+      }}
+      data-col={id.split('__')[0]}
+      title={bad ? 'Bitte eine Note von 1,0 bis 6,0 eingeben (auch 2+ oder 2-)' : 'Note 1,0–6,0, auch 2+ / 2-; leer = nicht mitgeschrieben'}
+      className={`w-[72px] min-h-[44px] rounded-lg border text-center font-semibold tabular-nums focus:outline-none focus:ring-4 disabled:bg-transparent disabled:border-transparent ${bad ? 'border-rose-400 bg-rose-50 text-rose-700 focus:ring-rose-100' : `border-slate-200 bg-white ${gradeTone(value)} focus:ring-sky-100 focus:border-sky-400`}`} />
+  );
+}
+
+function ExamForm({ initial, onSave, onCancel }) {
+  const [f, setF] = useState(initial);
+  const [err, setErr] = useState('');
+  const submit = (e) => {
+    e.preventDefault();
+    const w = Number(String(f.weight).replace(',', '.'));
+    if (!f.title.trim()) { setErr('Bitte einen Titel eingeben.'); return; }
+    if (!(w > 0) || w > 10) { setErr('Gewicht muss eine Zahl größer 0 sein, z. B. 1 oder 0,5.'); return; }
+    onSave({ ...f, title: f.title.trim(), weight: w });
+  };
+  return (
+    <form onSubmit={submit} className={`${card} p-4 sm:p-5 space-y-3`}>
+      <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3">
+        <div>
+          <label className={label} htmlFor="exam-title">Titel</label>
+          <input id="exam-title" className={input} autoFocus placeholder="z. B. KA 2: Prozentrechnung" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+        </div>
+        <div>
+          <span className={label}>Typ</span>
+          <Segmented value={f.type} onChange={(k) => setF({ ...f, type: k, weight: !initial.id ? (k === 'KA' ? 1 : 0.5) : f.weight })} options={[['KA', 'Klassenarbeit'], ['LZK', 'Lernzielkontrolle']]} />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:max-w-md">
+        <div>
+          <label className={label} htmlFor="exam-date">Datum</label>
+          <input id="exam-date" type="date" className={input} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value || L.todayISO() })} />
+        </div>
+        <div>
+          <label className={label} htmlFor="exam-weight">Gewicht (Faktor)</label>
+          <input id="exam-weight" inputMode="decimal" className={input} value={String(f.weight).replace('.', ',')} onChange={(e) => setF({ ...f, weight: e.target.value })} />
+        </div>
+      </div>
+      {err && <p className="text-sm text-rose-700 flex items-center gap-1.5"><AlertTriangle size={16} />{err}</p>}
+      <div className="flex gap-2 justify-end">
+        <button type="button" className={btnGhost} onClick={onCancel}>Abbrechen</button>
+        <button type="submit" className={btnPrimary}><Check size={18} />{initial.id ? 'Speichern' : 'Prüfung anlegen'}</button>
+      </div>
+    </form>
+  );
+}
+
+export function GradebookTab({ update, notify, course, pupils, readOnly }) {
+  const [form, setForm] = useState(null);
+  const upd = useCourseUpdate(update, course);
+  const exams = [...course.exams].sort((a, b) => (a.type === b.type ? (a.date < b.date ? -1 : 1) : a.type === 'KA' ? -1 : 1));
+  const saveExam = (ex) => {
+    upd((c) => {
+      const i = c.exams.findIndex((x) => x.id === ex.id);
+      if (i >= 0) c.exams[i] = { ...c.exams[i], title: ex.title, type: ex.type, date: ex.date, weight: ex.weight };
+      else c.exams.push({ ...ex, id: L.uid(), grades: {} });
+    });
+    notify(ex.id ? 'Prüfung aktualisiert' : `${ex.type === 'KA' ? 'Klassenarbeit' : 'LZK'} angelegt`);
+    setForm(null);
+  };
+  const avgOf = (ex) => {
+    const vals = pupils.map((p) => ex.grades[p.id]).filter((v) => v != null);
+    return { avg: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null, n: vals.length };
+  };
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-semibold text-slate-900">Notenbuch</h1>
+          <p className="text-slate-500 text-sm">Eingabe 1,0 bis 6,0, auch <span className="font-mono">2+</span> (1,7) oder <span className="font-mono">2-</span> (2,3). Leer heißt nicht mitgeschrieben.</p>
+        </div>
+        {!form && !readOnly && <button className={btnPrimary} onClick={() => setForm({ id: null, title: '', type: 'KA', date: L.todayISO(), weight: 1 })}><Plus size={18} />Neue Prüfung</button>}
+      </div>
+      {form && <ExamForm initial={form} onSave={saveExam} onCancel={() => setForm(null)} />}
+      {exams.length === 0 && !form ? (
+        <EmptyState icon={<BookOpen />} title="Noch keine Prüfung" text="Lege eine Klassenarbeit oder Lernzielkontrolle an und trage die Noten direkt in die Tabelle ein." />
+      ) : exams.length > 0 && (
+        <div className={`${card} overflow-x-auto`}>
+          <table className="text-sm border-collapse w-full">
+            <thead>
+              <tr className="align-bottom">
+                <th className="sticky left-0 z-10 bg-white text-left px-4 py-3 font-semibold text-slate-500 text-xs uppercase tracking-wider min-w-[140px]">Schüler</th>
+                {exams.map((ex) => (
+                  <th key={ex.id} className="px-2 py-3 text-left font-normal min-w-[150px] w-[180px]">
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold tracking-wide ${ex.type === 'KA' ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'}`}>{ex.type}</span>
+                      <span className="text-xs text-slate-400 tabular-nums">{L.fmtDateShort(ex.date)} · ×{L.fmtNum(ex.weight, ex.weight % 1 ? 1 : 0)}</span>
+                    </div>
+                    <div className="font-semibold text-slate-800 leading-snug line-clamp-2">{ex.title}</div>
+                    {!readOnly && (
+                      <div className="flex gap-1 mt-1">
+                        <button className="h-9 w-9 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => setForm({ ...ex })} aria-label={`${ex.title} bearbeiten`}><Pencil size={16} /></button>
+                        <ConfirmButton confirmText="Löschen" className="h-9 w-9 rounded-lg flex items-center justify-center text-slate-400 hover:bg-rose-50 hover:text-rose-600" icon={<Trash2 size={16} />} onConfirm={() => { upd((c) => { c.exams = c.exams.filter((x) => x.id !== ex.id); }); notify('Prüfung gelöscht'); }}><span className="sr-only">Löschen</span></ConfirmButton>
+                      </div>
+                    )}
+                  </th>
+                ))}
+                <th className="w-full" aria-hidden="true" />
+              </tr>
+            </thead>
+            <tbody>
+              {pupils.map((p, i) => (
+                <tr key={p.id} className={i % 2 ? 'bg-slate-50/60' : ''}>
+                  <td className={`sticky left-0 z-10 px-4 py-1.5 font-medium text-slate-800 whitespace-nowrap ${i % 2 ? 'bg-slate-50' : 'bg-white'}`}>{p.name}</td>
+                  {exams.map((ex) => (
+                    <td key={ex.id} className="px-2 py-1.5">
+                      <GradeCell id={`${ex.id}__${p.id}`} disabled={readOnly} value={ex.grades[p.id] ?? null} onCommit={(v) => upd((c) => { const x = c.exams.find((e) => e.id === ex.id); if (x) x.grades[p.id] = v; })} />
+                    </td>
+                  ))}
+                  <td aria-hidden="true" />
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="border-t border-slate-200">
+                <td className="sticky left-0 z-10 bg-white px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Schnitt</td>
+                {exams.map((ex) => { const a = avgOf(ex); return <td key={ex.id} className="px-2 py-3"><span className={`font-semibold tabular-nums ${gradeTone(a.avg)}`}>{L.fmtNum(a.avg)}</span> <span className="text-xs text-slate-400">({a.n}/{pupils.length})</span></td>; })}
+                <td aria-hidden="true" />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Notenschluss ---------- */
+
+function ShareSlider({ id, title, left, right, value, onChange, disabled }) {
+  return (
+    <div className="flex-1 min-w-[240px]">
+      <label htmlFor={id} className={label}>{title}</label>
+      <div className="flex items-center justify-between text-sm mb-1">
+        <span className="font-semibold text-sky-900 tabular-nums">{left} {value} %</span>
+        <span className="font-semibold text-slate-600 tabular-nums">{100 - value} % {right}</span>
+      </div>
+      <div className="flex items-center gap-3">
+        <input id={id} type="range" min="0" max="100" step="5" value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))} className="flex-1 h-11 accent-sky-800" />
+        <input aria-label={`${title} in Prozent`} inputMode="numeric" disabled={disabled} className={`${input} !w-[72px] text-center tabular-nums`} value={value}
+          onChange={(e) => onChange(Math.max(0, Math.min(100, Number(e.target.value.replace(/\D/g, '')) || 0)))} />
+      </div>
+    </div>
+  );
+}
+
+export const useRows = (course, pupils, tagsById) => useMemo(() => pupils.map((pupil) => ({ pupil, r: L.computeStudent(pupil.id, course, tagsById) })), [course, pupils, tagsById]);
+
+export function DashboardTab({ state, update, course, pupils, tagsById, offer, openPupil, readOnly }) {
+  const [detail, setDetail] = useState(null);
+  const [sort, setSort] = useState('name');
+  const rows = useRows(course, pupils, tagsById);
+  const upd = useCourseUpdate(update, course);
+  const settings = course.settings || L.defaultSettings();
+  const setS = (k, v) => upd((c) => { c.settings = { ...(c.settings || L.defaultSettings()), [k]: v }; });
+  const sorted = [...rows].sort((a, b) => (sort === 'name' ? a.pupil.name.localeCompare(b.pupil.name, 'de') : (a.r.total ?? 99) - (b.r.total ?? 99)));
+  const kippCount = rows.filter((x) => x.r.kipp).length;
+  const withTotal = rows.filter((x) => x.r.total != null);
+  const classAvg = withTotal.length ? withTotal.reduce((a, x) => a + x.r.total, 0) / withTotal.length : null;
+  const dist = [1, 2, 3, 4, 5, 6].map((g) => rows.filter((x) => x.r.report === g).length);
+  const maxDist = Math.max(1, ...dist);
+  const csvName = `Notenschluss_${course.name}_${course.subject || 'Fach'}_${L.todayISO()}.csv`.replace(/[\s/]+/g, '_');
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-semibold text-slate-900">Notenschluss &amp; Zeugnis-Vorschlag</h1>
+          <p className="text-slate-500 text-sm">Tippe auf einen Schüler für die Chronologie.</p>
+        </div>
+        <button className={btnGhost} onClick={() => offer(csvName, L.buildCSV(sorted))}><FileSpreadsheet size={18} />CSV für Excel</button>
+      </div>
+      <section className={`${card} p-4 sm:p-5`}>
+        <div className="flex flex-wrap gap-x-8 gap-y-4">
+          <ShareSlider id="ka-share" title="Gesamtnote" left="Schriftlich" right="SoMi" value={settings.kaShare} disabled={readOnly} onChange={(v) => setS('kaShare', v)} />
+          <ShareSlider id="lzk-share" title="SoMi-Note" left="LZK" right="Stunden" value={settings.lzkShare} disabled={readOnly} onChange={(v) => setS('lzkShare', v)} />
+        </div>
+        <p className="mt-3 text-xs text-slate-500 leading-relaxed">Gesamt = {settings.kaShare} % KA-Schnitt + {100 - settings.kaShare} % SoMi. SoMi = {settings.lzkShare} % LZK-Schnitt + {100 - settings.lzkShare} % Stundenschnitt. Fehlt ein Teil, zählt der andere voll. Zeugnis-Vorschlag: bis x,49 abrunden, ab x,50 aufrunden.</p>
+      </section>
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className={`${card} p-4`}><div className={label}>Kursschnitt</div><div className={`font-display text-3xl font-semibold tabular-nums ${gradeTone(classAvg)}`}>{L.fmtNum(classAvg)}</div></div>
+        <div className={`${card} p-4`}><div className={label}>Kipp-Kandidaten</div><div className="font-display text-3xl font-semibold tabular-nums text-amber-700">{kippCount}</div></div>
+        <div className={`${card} p-4 col-span-2`}>
+          <div className={label}>Verteilung Zeugnis-Vorschlag</div>
+          <div className="flex items-end gap-2 h-[52px]">
+            {dist.map((n, i) => (
+              <div key={i} className="flex-1 flex flex-col items-center justify-end h-full gap-1">
+                <div className="w-full rounded-t-md bg-sky-200" style={{ height: `${(n / maxDist) * 32 + (n ? 4 : 1)}px` }} title={`${n}× Note ${i + 1}`} />
+                <div className="text-[11px] text-slate-500 tabular-nums leading-none">{i + 1}<span className="text-slate-400"> ·{n}</span></div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+      <section className={`${card} overflow-x-auto`}>
+        <table className="w-full text-sm border-collapse">
+          <thead>
+            <tr className="text-left text-xs uppercase tracking-wider text-slate-500 border-b border-slate-100">
+              <th className="px-4 py-3 font-semibold"><button className="inline-flex items-center gap-1 min-h-[32px] uppercase tracking-wider font-semibold" onClick={() => setSort(sort === 'name' ? 'total' : 'name')}>Schüler <span className="normal-case tracking-normal font-normal text-sky-700">({sort === 'name' ? 'A–Z' : 'nach Note'})</span></button></th>
+              <th className="px-3 py-3 font-semibold text-right">SoMi</th>
+              <th className="px-3 py-3 font-semibold text-right">Schriftl.</th>
+              <th className="px-3 py-3 font-semibold text-right">Gesamt</th>
+              <th className="px-3 py-3 font-semibold text-center">Zeugnis</th>
+              <th className="px-3 py-3 font-semibold text-center">Tendenz</th>
+              <th className="px-3 py-3 font-semibold">Bausteine</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map(({ pupil, r }) => (
+              <tr key={pupil.id} onClick={() => setDetail(pupil.id)} className={`cursor-pointer border-b border-slate-50 last:border-0 hover:bg-sky-50/60 ${r.kipp ? 'bg-amber-50/70' : ''}`}>
+                <td className="px-4 py-2.5">
+                  <div className="flex items-center gap-2 min-h-[32px]">
+                    <span className="font-semibold text-slate-800 whitespace-nowrap">{pupil.name}</span>
+                    {r.kipp && <span className="rounded-full bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">Kipp-Kandidat</span>}
+                  </div>
+                  <div className="text-[11px] text-slate-400 tabular-nums">{r.lessonCount} Std. Ø {L.fmtNum(r.lessonAvg)} · LZK Ø {L.fmtNum(r.lzkAvg)}{r.missing ? ` · ${r.missing}× gefehlt` : ''}</div>
+                </td>
+                <td className={`px-3 py-2.5 text-right tabular-nums ${gradeTone(r.somi)}`}>{L.fmtNum(r.somi)}</td>
+                <td className={`px-3 py-2.5 text-right tabular-nums ${gradeTone(r.kaAvg)}`}>{L.fmtNum(r.kaAvg)}</td>
+                <td className={`px-3 py-2.5 text-right tabular-nums font-bold text-base ${gradeTone(r.total)}`}>{L.fmtNum(r.total)}</td>
+                <td className="px-3 py-2.5 text-center">{r.report != null ? <span className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 font-display font-bold text-lg ${r.kipp ? 'border-amber-300 bg-white text-amber-800' : 'border-slate-200 bg-white text-slate-800'}`}>{r.report}</span> : <span className="text-slate-300">–</span>}</td>
+                <td className="px-3 py-2.5 text-center"><TrendIcon trend={r.trend} /></td>
+                <td className="px-3 py-2.5">
+                  <div className="flex flex-wrap gap-1 min-w-[160px]">
+                    {r.tagList.slice(0, 3).map((t) => <TagPill key={t.tag.id} tag={t.tag} n={t.n} />)}
+                    {r.tagList.length > 3 && <span className="text-[11px] text-slate-400 self-center">+{r.tagList.length - 3}</span>}
+                    {r.tagList.length === 0 && <span className="text-slate-300">–</span>}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      <p className="text-xs text-slate-500 flex flex-wrap gap-x-4 gap-y-1">
+        <span className="inline-flex items-center gap-1"><TrendingUp size={14} className="text-emerald-700" />steigend</span>
+        <span className="inline-flex items-center gap-1"><ArrowRight size={14} className="text-slate-400" />konstant</span>
+        <span className="inline-flex items-center gap-1"><TrendingDown size={14} className="text-rose-600" />fallend</span>
+        <span>Tendenz: erste gegen zweite Hälfte der Stundenbewertungen. Kipp-Kandidat: Gesamtschnitt bei x,40 bis x,60.</span>
+      </p>
+      {detail && <StudentDetail pid={detail} onClose={() => setDetail(null)} rows={rows} course={course} tagsById={tagsById} openPupil={openPupil} />}
+    </div>
+  );
+}
+
+function StudentDetail({ pid, onClose, rows, course, tagsById, openPupil }) {
+  const row = rows.find((x) => x.pupil.id === pid);
+  if (!row) return null;
+  const { pupil, r } = row;
+  const items = [
+    ...course.lessons.filter((l) => l.entries[pid]).map((l) => ({ kind: 'lesson', date: l.date, l, e: l.entries[pid] })),
+    ...course.exams.map((x) => ({ kind: 'exam', date: x.date, x, v: x.grades[pid] ?? null })),
+  ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const stats = [['Stunden Ø', r.lessonAvg], ['LZK Ø', r.lzkAvg], ['SoMi', r.somi], ['Schriftlich', r.kaAvg], ['Gesamt', r.total]];
+  return (
+    <Modal open onClose={onClose} wide title={<span className="flex items-center gap-2">{pupil.name}<span className="text-sm font-normal text-slate-400">{course.name} · {course.subject}</span></span>}
+      footer={<div className="flex justify-end"><button className={btnGhost} onClick={() => { onClose(); openPupil(pid); }}><FolderOpen size={18} />Schülerakte (alle Jahre)</button></div>}>
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+        {stats.map(([k, v]) => (
+          <div key={k} className="rounded-xl bg-slate-50 px-3 py-2"><div className="text-[11px] uppercase tracking-wider text-slate-500">{k}</div><div className={`font-display text-xl font-semibold tabular-nums ${gradeTone(v)}`}>{L.fmtNum(v)}</div></div>
+        ))}
+        <div className={`rounded-xl px-3 py-2 ${r.kipp ? 'bg-amber-50' : 'bg-sky-50'}`}><div className="text-[11px] uppercase tracking-wider text-slate-500">Zeugnis</div><div className="font-display text-xl font-semibold text-slate-900 flex items-center gap-2">{r.report ?? '–'}<TrendIcon trend={r.trend} /></div></div>
+      </div>
+      {r.kipp && <p className="mt-2 text-sm text-amber-800 flex items-center gap-1.5"><AlertTriangle size={16} />Kipp-Kandidat: Der Schnitt liegt nah an der Grenze. Hier lohnt der Blick auf die Tendenz.</p>}
+      {r.tagList.length > 0 && <div className="mt-4"><div className={label}>Baustein-Bilanz</div><div className="flex flex-wrap gap-1.5">{r.tagList.map((t) => <TagPill key={t.tag.id} tag={t.tag} n={t.n} />)}</div></div>}
+      <div className="mt-5">
+        <div className={label}>Chronologie</div>
+        {items.length === 0 && <p className="text-slate-500 text-sm">Noch keine Einträge.</p>}
+        <ol className="relative border-l-2 border-slate-100 ml-2 space-y-3">
+          {items.map((it, i) => (
+            <li key={i} className="ml-4 relative">
+              <span className={`absolute -left-[23px] top-1 h-3 w-3 rounded-full border-2 border-white ${it.kind === 'exam' ? 'bg-sky-700' : 'bg-slate-300'}`} />
+              <div className="text-xs text-slate-400 tabular-nums">{L.weekday(it.date)}, {L.fmtDate(it.date)}</div>
+              {it.kind === 'lesson' ? (
+                <div className="flex items-start gap-3 mt-0.5">
+                  <span className={`h-9 min-w-[36px] px-1 shrink-0 rounded-lg border flex items-center justify-center font-mono font-bold ${it.e.grade === 'fehlt' ? 'text-[11px]' : ''} ${LESSON_STYLE[it.e.grade]}`}>{it.e.grade}</span>
+                  <div className="min-w-0">
+                    <div className="text-slate-700">{it.l.topic || 'Unterrichtsstunde'}</div>
+                    {(it.e.tags.length > 0 || it.e.note) && (
+                      <div className="mt-1 flex flex-wrap gap-1 items-center">
+                        {it.e.tags.filter((t) => tagsById[t]).map((t) => <TagPill key={t} tag={tagsById[t]} />)}
+                        {it.e.note && <span className="text-sm text-slate-500 italic">„{it.e.note}“</span>}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-3 mt-0.5">
+                  <span className={`h-9 min-w-[36px] px-1.5 rounded-lg flex items-center justify-center text-[11px] font-bold ${it.x.type === 'KA' ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'}`}>{it.x.type}</span>
+                  <div className="text-slate-700 flex-1 min-w-0">{it.x.title} <span className="text-xs text-slate-400">×{L.fmtNum(it.x.weight, it.x.weight % 1 ? 1 : 0)}</span></div>
+                  <span className={`font-display text-lg font-semibold tabular-nums ${gradeTone(it.v)}`}>{it.v == null ? 'nicht mitgeschrieben' : L.fmtNum(it.v, 1)}</span>
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- Kurs-Verwaltung: Stammdaten, Schüler, Halbjahr, Archiv ---------- */
+
+export function CourseForm({ initial, state, onSave, onCancel, isNew }) {
+  const [f, setF] = useState(initial);
+  const [fromCourse, setFromCourse] = useState('');
+  const [list, setList] = useState('');
+  const subjects = [...new Set(state.courses.map((c) => c.subject).filter(Boolean))];
+  const submit = (e) => {
+    e.preventDefault();
+    if (!f.name.trim()) return;
+    onSave({ ...f, name: f.name.trim(), subject: f.subject.trim() }, { fromCourse, list });
+  };
+  const others = state.courses.filter((c) => c.id !== initial.id);
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div className="grid grid-cols-2 gap-3">
+        <div><label className={label} htmlFor="cf-name">Kurs / Klasse</label><input id="cf-name" className={input} autoFocus placeholder="z. B. 7b" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
+        <div><label className={label} htmlFor="cf-subject">Fach</label><input id="cf-subject" list="subjects" className={input} placeholder="Mathematik oder Physik" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} />
+          <datalist id="subjects">{['Mathematik', 'Physik', ...subjects].filter((v, i, a) => a.indexOf(v) === i).map((s) => <option key={s} value={s} />)}</datalist></div>
+        <div><label className={label} htmlFor="cf-grade">Jahrgang</label>
+          <select id="cf-grade" className={input} value={f.grade || ''} onChange={(e) => setF({ ...f, grade: Number(e.target.value) || null })}>
+            <option value="">–</option>{[5, 6, 7, 8, 9, 10, 11, 12, 13].map((g) => <option key={g} value={g}>Klasse {g}</option>)}
+          </select></div>
+        <div><label className={label} htmlFor="cf-year">Schuljahr</label>
+          <select id="cf-year" className={input} value={f.schoolYear} onChange={(e) => setF({ ...f, schoolYear: e.target.value })}>
+            {[-3, -2, -1, 0, 1].map((d) => L.shiftSchoolYear(L.currentSchoolYear(), d)).map((y) => <option key={y} value={y}>{y}</option>)}
+          </select></div>
+      </div>
+      {isNew && (
+        <div className="rounded-2xl bg-slate-50 p-3 space-y-3">
+          <div className="text-sm font-semibold text-slate-700">Schüler (optional, auch später möglich)</div>
+          {others.length > 0 && (
+            <div><label className={label} htmlFor="cf-from">Aus vorhandenem Kurs übernehmen</label>
+              <select id="cf-from" className={input} value={fromCourse} onChange={(e) => setFromCourse(e.target.value)}>
+                <option value="">Keine übernehmen</option>
+                {others.map((c) => <option key={c.id} value={c.id}>{c.name} {c.subject} ({c.schoolYear}, {c.studentIds.length} Schüler){c.archived ? ' – Archiv' : ''}</option>)}
+              </select>
+              <p className="text-xs text-slate-500 mt-1">So bleibt die Schülerakte über die Jahre verbunden, z. B. von 6b nach 7b.</p>
+            </div>
+          )}
+          <div><label className={label} htmlFor="cf-list">Namen einfügen (einer pro Zeile)</label>
+            <textarea id="cf-list" rows={3} className={`${input} py-2`} placeholder={'Anna B.\nJonas K.'} value={list} onChange={(e) => setList(e.target.value)} />
+            <p className="text-xs text-slate-500 mt-1">Bekannte Namen werden automatisch mit ihrer Schülerakte verknüpft.</p></div>
+        </div>
+      )}
+      <div className="flex gap-2 justify-end">
+        <button type="button" className={btnGhost} onClick={onCancel}>Abbrechen</button>
+        <button type="submit" className={btnPrimary} disabled={!f.name.trim()}><Check size={18} />{isNew ? 'Kurs anlegen' : 'Speichern'}</button>
+      </div>
+    </form>
+  );
+}
+
+// fügt Namen hinzu und verknüpft bekannte Namen mit vorhandenen Schülerakten
+export function addNamesToCourse(s, course, names) {
+  const clean = names.map((n) => n.trim()).filter(Boolean);
+  let added = 0, linked = 0;
+  clean.forEach((name) => {
+    let p = s.pupils.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (p) { if (course.studentIds.includes(p.id)) return; linked++; }
+    else { p = { id: 'p' + L.uid(), name }; s.pupils.push(p); }
+    course.studentIds.push(p.id); added++;
+  });
+  return { added, linked };
+}
+
+export function CourseAdminTab({ state, update, notify, course, pupils, tagsById, openPupil, goHome }) {
+  const upd = useCourseUpdate(update, course);
+  const [editing, setEditing] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [bulk, setBulk] = useState('');
+  const [take, setTake] = useState('');
+  const [finalize, setFinalize] = useState(null);
+  const others = state.courses.filter((c) => c.id !== course.id);
+  const ro = course.archived;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-semibold text-slate-900">Kurs verwalten</h1>
+          <p className="text-slate-500 text-sm">{course.name} · {course.subject} · {course.grade ? `Klasse ${course.grade} · ` : ''}{course.schoolYear}</p>
+        </div>
+        {!ro && <button className={btnGhost} onClick={() => setEditing(true)}><Pencil size={18} />Kursdaten ändern</button>}
+      </div>
+
+      {ro && (
+        <div className="rounded-2xl bg-slate-100 p-4 flex flex-wrap items-center gap-3 text-sm text-slate-700">
+          <Lock size={20} className="text-slate-500" />
+          <span className="flex-1 min-w-[200px]">Dieser Kurs ist archiviert{course.archivedAt ? ` seit ${L.fmtDate(course.archivedAt)}` : ''}. Noten und Stunden sind schreibgeschützt, Zeugnis- und KA-Noten liegen in den Schülerakten.</span>
+          <button className={btnGhost} onClick={() => { upd((c) => { c.archived = false; c.archivedAt = null; }); notify('Kurs wiederhergestellt'); }}><ArchiveRestore size={18} />Wiederherstellen</button>
+        </div>
+      )}
+
+      <div className="grid lg:grid-cols-2 gap-5 items-start">
+        <section className={`${card} p-4 sm:p-5`}>
+          <h2 className="font-display text-lg font-semibold mb-1">Halbjahr &amp; Schuljahresende</h2>
+          <p className="text-sm text-slate-500 mb-4">Schreibt die Zeugnisnoten (Vorschlag, anpassbar) und alle KA-Noten in die Schülerakten. Das ist die Grundlage für die langfristige Entwicklung und die E/G-Einstufung.</p>
+          <div className="space-y-2">
+            {[1, 2].map((h) => (
+              <div key={h} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-100 px-3 py-2">
+                <div className="flex-1 min-w-[160px]">
+                  <div className="font-semibold">{h === 1 ? '1. Halbjahr' : '2. Halbjahr (Jahreszeugnis)'}</div>
+                  <div className="text-xs text-slate-500">{course.finalized && course.finalized[h] ? 'festgeschrieben, erneut möglich' : 'noch offen'}</div>
+                </div>
+                {course.finalized && course.finalized[h] && <span className="rounded-full bg-emerald-50 text-emerald-800 px-2 py-0.5 text-xs font-semibold"><Check size={12} className="inline -mt-0.5" /> erledigt</span>}
+                <button className={btnGhost} disabled={ro || !pupils.length} onClick={() => setFinalize(h)}>Noten festschreiben</button>
+              </div>
+            ))}
+          </div>
+          <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap gap-2">
+            {!ro && <ConfirmButton confirmText="Ja, archivieren" className={btnGhost} icon={<Archive size={18} />} onConfirm={() => { upd((c) => { c.archived = true; c.archivedAt = L.todayISO(); c.draft = null; }); notify(`${course.name} ${course.subject} archiviert`); goHome(); }}>Kurs archivieren</ConfirmButton>}
+            <ConfirmButton confirmText="Endgültig löschen" icon={<Trash2 size={18} />} onConfirm={() => { update((s) => { s.courses = s.courses.filter((c) => c.id !== course.id); }); notify('Kurs gelöscht'); goHome(); }}>Kurs löschen</ConfirmButton>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">Archivieren behält alles lesbar. Löschen entfernt Stunden und Prüfungen des Kurses, bereits festgeschriebene Noten bleiben in den Schülerakten.</p>
+        </section>
+
+        <section className={`${card} p-4 sm:p-5`}>
+          <h2 className="font-display text-lg font-semibold mb-3">Schüler <span className="text-slate-400 font-normal tabular-nums">({pupils.length})</span></h2>
+          <ul className="divide-y divide-slate-100 mb-4 max-h-[340px] overflow-y-auto">
+            {pupils.map((p) => (
+              <li key={p.id} className="py-1.5 flex items-center gap-2">
+                <button className="flex-1 text-left min-h-[44px] font-medium hover:text-sky-800" onClick={() => openPupil(p.id)}>{p.name}</button>
+                {!ro && <ConfirmButton confirmText="Aus Kurs nehmen" className={btnGhost} icon={<UserMinus size={16} />} onConfirm={() => { upd((c) => { c.studentIds = c.studentIds.filter((x) => x !== p.id); if (c.draft) delete c.draft.entries[p.id]; }); notify(`${p.name} aus dem Kurs genommen`); }}><span className="sr-only">Aus Kurs nehmen</span></ConfirmButton>}
+              </li>
+            ))}
+            {pupils.length === 0 && <li className="py-2 text-slate-500 text-sm">Noch keine Schüler.</li>}
+          </ul>
+          {!ro && (
+            <>
+              <form className="flex gap-2 mb-3" onSubmit={(e) => { e.preventDefault(); const nm = newName.trim(); const known = state.pupils.some((p) => p.name.toLowerCase() === nm.toLowerCase()); update((s) => { const c = s.courses.find((x) => x.id === course.id); addNamesToCourse(s, c, [nm]); }); setNewName(''); notify(known ? `${nm} hinzugefügt und mit vorhandener Akte verknüpft` : `${nm} hinzugefügt`); }}>
+                <input id="new-student" className={`${input} flex-1`} placeholder="Name oder Kürzel" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="Neuer Schüler" />
+                <button className={btnPrimary} type="submit" disabled={!newName.trim()}><Plus size={18} />Hinzufügen</button>
+              </form>
+              <label className={label} htmlFor="bulk-import">Liste einfügen (ein Name pro Zeile)</label>
+              <textarea id="bulk-import" rows={3} className={`${input} py-2`} placeholder={'Anna B.\nJonas K.\nLeyla T.'} value={bulk} onChange={(e) => setBulk(e.target.value)} />
+              <div className="flex justify-end mt-2 mb-4">
+                <button className={btnGhost} disabled={!bulk.trim()} onClick={() => {
+                  const names = bulk.split(/\r?\n|;|\t/);
+                  const known = new Set(state.pupils.map((p) => p.name.toLowerCase()));
+                  const n = names.map((x) => x.trim()).filter(Boolean);
+                  update((s) => { const c = s.courses.find((x) => x.id === course.id); addNamesToCourse(s, c, n); });
+                  const linked = n.filter((x) => known.has(x.toLowerCase())).length;
+                  setBulk('');
+                  notify(`${n.length} Namen übernommen${linked ? `, ${linked} mit vorhandener Akte verknüpft` : ''}`);
+                }}><Users size={18} />Liste importieren</button>
+              </div>
+              {others.length > 0 && (
+                <div className="flex gap-2 flex-wrap">
+                  <select aria-label="Schüler aus anderem Kurs übernehmen" className={`${input} flex-1 min-w-[180px]`} value={take} onChange={(e) => setTake(e.target.value)}>
+                    <option value="">Schüler aus anderem Kurs …</option>
+                    {others.map((c) => <option key={c.id} value={c.id}>{c.name} {c.subject} ({c.schoolYear})</option>)}
+                  </select>
+                  <button className={btnGhost} disabled={!take} onClick={() => {
+                    const src = state.courses.find((c) => c.id === take);
+                    const add = src.studentIds.filter((id) => !course.studentIds.includes(id));
+                    upd((c) => { c.studentIds.push(...add); });
+                    setTake('');
+                    notify(`${add.length} Schüler übernommen`);
+                  }}>Übernehmen</button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+
+      <Modal open={editing} onClose={() => setEditing(false)} title="Kursdaten ändern">
+        {editing && <CourseForm initial={{ id: course.id, name: course.name, subject: course.subject, grade: course.grade, schoolYear: course.schoolYear }} state={state}
+          onCancel={() => setEditing(false)} onSave={(f) => { upd((c) => { c.name = f.name; c.subject = f.subject; c.grade = f.grade; c.schoolYear = f.schoolYear; }); setEditing(false); notify('Kursdaten gespeichert'); }} />}
+      </Modal>
+      {finalize && <FinalizeModal half={finalize} course={course} pupils={pupils} tagsById={tagsById} state={state} onClose={() => setFinalize(null)}
+        onConfirm={(finals, withKA, archiveAfter) => {
+          update((s) => { L.finalizeHalf(s, course.id, finalize, finals, withKA); if (archiveAfter) { const c = s.courses.find((x) => x.id === course.id); c.archived = true; c.archivedAt = L.todayISO(); c.draft = null; } });
+          notify(`Noten für ${finalize}. Halbjahr in ${pupils.length} Schülerakten gespeichert`);
+          setFinalize(null);
+          if (archiveAfter) goHome();
+        }} />}
+    </div>
+  );
+}
+
+function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfirm }) {
+  const [finals, setFinals] = useState(() => {
+    const o = {};
+    pupils.forEach((p) => {
+      const prev = (state.history[p.id] || []).find((e) => e.id === `${p.id}_${course.id}_z${half}`);
+      o[p.id] = prev ? prev.value : L.computeStudent(p.id, course, tagsById).report;
+    });
+    return o;
+  });
+  const [withKA, setWithKA] = useState(true);
+  const [archiveAfter, setArchiveAfter] = useState(false);
+  return (
+    <Modal open onClose={onClose} title={`Noten festschreiben: ${half}. Halbjahr`}
+      footer={<div className="flex flex-wrap items-center gap-3 justify-end">
+        <button className={btnGhost} onClick={onClose}>Abbrechen</button>
+        <button className={btnPrimary} onClick={() => onConfirm(finals, withKA, archiveAfter)}><Check size={18} />In Schülerakten speichern</button>
+      </div>}>
+      <p className="text-sm text-slate-600 mb-3">Vorgeschlagen ist der gerundete Gesamtschnitt. Passe die Zeugnisnote an, wenn du pädagogisch anders entscheidest.</p>
+      <ul className="divide-y divide-slate-100">
+        {pupils.map((p) => {
+          const r = L.computeStudent(p.id, course, tagsById);
+          return (
+            <li key={p.id} className="py-2 flex items-center gap-3">
+              <span className="flex-1 font-medium">{p.name}</span>
+              <span className={`text-sm tabular-nums ${gradeTone(r.total)}`}>Ø {L.fmtNum(r.total)}</span>
+              <select aria-label={`Zeugnisnote ${p.name}`} className={`${input} !w-20 text-center font-semibold`} value={finals[p.id] ?? ''} onChange={(e) => setFinals({ ...finals, [p.id]: e.target.value ? Number(e.target.value) : null })}>
+                <option value="">–</option>{[1, 2, 3, 4, 5, 6].map((g) => <option key={g} value={g}>{g}</option>)}
+              </select>
+            </li>
+          );
+        })}
+      </ul>
+      <label className="mt-4 flex items-center gap-3 min-h-[44px]"><input type="checkbox" className="h-5 w-5 accent-sky-800" checked={withKA} onChange={(e) => setWithKA(e.target.checked)} />Klassenarbeitsnoten mit übernehmen</label>
+      {half === 2 && <label className="flex items-center gap-3 min-h-[44px]"><input type="checkbox" className="h-5 w-5 accent-sky-800" checked={archiveAfter} onChange={(e) => setArchiveAfter(e.target.checked)} />Kurs danach archivieren (Schuljahresende)</label>}
+    </Modal>
+  );
+}
