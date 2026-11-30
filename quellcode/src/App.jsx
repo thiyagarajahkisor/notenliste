@@ -175,7 +175,7 @@ function App() {
             </div>
           ) : (
             <button className="flex items-center gap-2.5 mr-auto min-w-0 text-left" onClick={goHome}>
-              <Logo size={38} />
+              <Logo size={46} />
               <div className="min-w-0">
                 <div className="font-display font-semibold text-slate-900 leading-tight">Notenliste</div>
                 <div className="text-[11px] text-slate-500 leading-tight">Unterricht · Noten · Entwicklung</div>

@@ -40,22 +40,7 @@ export const card = 'bg-white rounded-2xl border border-slate-200/80 shadow-[0_1
 export const label = 'block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5';
 
 export function Logo({ size = 36 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className="shrink-0">
-      <rect width="64" height="64" rx="16" fill="#0c4a6e" />
-      <path d="M32 11 L52 25 H12 Z" fill="#ffffff" />
-      <rect x="17" y="25" width="30" height="21" fill="#ffffff" />
-      <circle cx="32" cy="19.5" r="2.6" fill="#f59e0b" />
-      <rect x="28" y="34" width="8" height="12" rx="1.5" fill="#0c4a6e" />
-      <rect x="20.5" y="29" width="5" height="5" rx="1" fill="#7dd3fc" />
-      <rect x="38.5" y="29" width="5" height="5" rx="1" fill="#7dd3fc" />
-      <circle cx="13" cy="42" r="4.3" fill="#fbbf24" />
-      <path d="M7 55 a6 6 0 0 1 12 0 v1 H7 Z" fill="#fbbf24" />
-      <circle cx="51" cy="42" r="4.3" fill="#fb7185" />
-      <path d="M45 55 a6 6 0 0 1 12 0 v1 H45 Z" fill="#fb7185" />
-      <rect x="8" y="55" width="48" height="2.5" rx="1.25" fill="#7dd3fc" opacity=".6" />
-    </svg>
-  );
+  return <img src="icons/logo.png" width={size} height={size} alt="" aria-hidden="true" className="shrink-0 rounded-full bg-white" style={{ width: size, height: size }} />;
 }
 
 export function Modal({ open, onClose, title, children, footer, wide }) {
