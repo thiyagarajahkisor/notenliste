@@ -955,7 +955,7 @@ function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefres
     synced: 'Deine Daten werden über Google Drive zwischen Mac, iPad und Handy abgeglichen. Bei offener App alle 60 Sekunden und nach jeder Änderung.',
     syncing: 'Abgleich läuft.',
     starting: 'App startet.',
-    expired: 'Die Google-Freigabe gilt jeweils eine Stunde. Tippe auf „Jetzt abgleichen“ oder ziehe die Seite nach unten, dann geht es weiter.',
+    expired: 'Kurz pausiert. Tippe auf „Jetzt abgleichen“.',
     offline: 'Gerade keine Verbindung. Änderungen bleiben auf dem Gerät und werden später abgeglichen.',
     error: sync.error,
     signedout: 'Nicht angemeldet. Die Daten liegen nur auf diesem Gerät.',
@@ -967,32 +967,74 @@ function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefres
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-semibold text-slate-900">Einstellungen</h1>
-        <p className="text-slate-500 text-sm">Synchronisation, Datensicherung und Bausteine.</p>
+        <p className="text-slate-500 text-sm">Daten, Notenschlüssel und Bausteine.</p>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-5 items-start">
-        <section className={`${card} p-4 sm:p-5`}>
-          <h2 className="font-display text-lg font-semibold mb-1 flex items-center gap-2"><Cloud size={20} className="text-sky-700" />Google Drive</h2>
-          {sync.email && <p className="text-sm text-slate-800 font-medium">Angemeldet als {sync.email}</p>}
-          <p className="text-sm text-slate-600 mb-3">{syncText}{sync.lastSync ? ` Zuletzt: ${timeAgo(sync.lastSync)}.` : ''}</p>
-          <div className="flex flex-wrap gap-2">
-            {signedIn ? (
-              <>
-                <button className={btnPrimary} onClick={() => doRefresh(false)}><RefreshCw size={18} />Jetzt abgleichen</button>
-                <ConfirmButton className={btnGhost} confirmText="Ja, abmelden" icon={<LogOut size={18} />} onConfirm={() => { syncRef.current && syncRef.current.signOut(); notify('Abgemeldet. Die Daten bleiben auf diesem Gerät.'); }}>Abmelden</ConfirmButton>
-              </>
-            ) : (
-              <button className={btnPrimary} disabled={sync.mode === 'noconfig'} onClick={() => doRefresh(true)}><LogIn size={18} />Mit Google anmelden</button>
-            )}
+        <section className={`${card} p-4 sm:p-5 lg:col-span-2`}>
+          <h2 className="font-display text-lg font-semibold mb-1 flex items-center gap-2"><Cloud size={20} className="text-sky-700" />Deine Daten</h2>
+          <p className="text-sm text-slate-600 mb-3">{signedIn ? <>Angemeldet mit Google{sync.email ? <> als <b className="text-slate-800">{sync.email}</b></> : ''}. Beides läuft automatisch.</> : 'Melde dich mit Google an. Dann laufen Abgleich und Backup automatisch. Ohne Anmeldung liegen die Daten nur auf diesem Gerät.'}</p>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-3">
+              <div className="font-semibold text-slate-800 flex items-center gap-2"><RefreshCw size={17} className="text-sky-700" />Abgleich</div>
+              <p className="text-sm text-slate-600 mt-0.5">Hält Mac, iPad und Handy auf demselben Stand.</p>
+              <p className="text-xs text-slate-500 mt-1.5">{sync.mode === 'synced' ? `Zuletzt: ${sync.lastSync ? timeAgo(sync.lastSync) : 'gerade eben'}.` : signedIn ? syncText : 'Aus.'}</p>
+              {signedIn && <button className={`${btnGhost} mt-2 w-full`} onClick={() => doRefresh(false)}><RefreshCw size={18} />Jetzt abgleichen</button>}
+            </div>
+            <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-3">
+              <div className="font-semibold text-slate-800 flex items-center gap-2"><ShieldCheck size={17} className="text-sky-700" />Backup</div>
+              <p className="text-sm text-slate-600 mt-0.5">Sicherheitskopie zum Zurückholen, falls etwas schiefgeht. Einmal pro Woche.</p>
+              <p className="text-xs text-slate-500 mt-1.5">Letztes Backup: {state.prefs.lastBackup ? new Date(state.prefs.lastBackup).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : 'noch keins'}.</p>
+              {signedIn && <button className={`${btnGhost} mt-2 w-full`} onClick={backupNow} disabled={drive.busy}>{drive.busy ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />}Jetzt sichern</button>}
+            </div>
           </div>
-          <p className="mt-3 text-xs text-slate-500 leading-relaxed">Die Daten liegen in deinem Drive im Ordner „Notenliste“ als Datei „notenliste-daten.json“. Die App sieht nur Dateien, die sie selbst angelegt hat. Ändern zwei Geräte gleichzeitig denselben Kurs, gilt die jüngere Änderung.</p>
-          <details className="mt-3 text-sm" open={sync.mode === 'noconfig'}>
-            <summary className="cursor-pointer text-slate-600 min-h-[32px]">Google-Client-ID</summary>
-            <div className="flex gap-2 mt-2">
-              <input id="client-id" className={`${input} font-mono text-xs`} placeholder="….apps.googleusercontent.com" value={cid} onChange={(e) => setCid(e.target.value)} />
-              <button className={btnGhost} onClick={() => { D.setClientId(cid); notify('Gespeichert. Die App lädt neu.'); setTimeout(() => window.location.reload(), 600); }}>Speichern</button>
+          {drive.error && <p className="text-sm text-rose-700 mt-2 flex gap-1.5"><AlertTriangle size={16} className="shrink-0 mt-0.5" />{drive.error}</p>}
+          {drive.last && <p className="text-sm text-emerald-800 mt-2">Gesichert als „{drive.last.name}“.{drive.last.link && <> <a className="underline" href={drive.last.link} target="_blank" rel="noopener noreferrer">In Drive öffnen</a></>}</p>}
+          {!signedIn && <button className={`${btnPrimary} mt-3`} disabled={sync.mode === 'noconfig'} onClick={() => doRefresh(true)}><LogIn size={18} />Mit Google anmelden</button>}
+          {importData && (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
+              <p className="text-amber-900 mb-2"><b>Backup gefunden:</b> {importData.courses.length} Kurse, {importData.pupils.length} Schüler. Beim Laden werden die aktuellen Daten auf allen Geräten ersetzt.</p>
+              <div className="flex gap-2">
+                <button className={`${btn} bg-amber-500 text-white hover:bg-amber-600`} onClick={() => { replaceAll(importData); setImportData(null); notify('Backup geladen'); }}><Check size={18} />Ersetzen &amp; laden</button>
+                <button className={btnGhost} onClick={() => setImportData(null)}>Abbrechen</button>
+              </div>
+            </div>
+          )}
+          <details className="mt-4 text-sm group" open={sync.mode === 'noconfig'}>
+            <summary className="cursor-pointer text-sky-800 font-medium min-h-[36px] flex items-center gap-1"><ChevronDown size={16} className="transition-transform group-open:rotate-180" />Backup zurückholen und weitere Optionen</summary>
+            <div className="mt-2 space-y-4">
+              <div>
+                <p className="text-slate-600 mb-2">Backups aus Drive findest du dort im Ordner „Notenliste“. Lade die Datei herunter und hole sie hier zurück.</p>
+                <div className="grid sm:grid-cols-3 gap-2 [&>button]:justify-start [&>button]:text-sm">
+                  <button className={btnGhost} onClick={() => fileRef.current && fileRef.current.click()}><Download size={18} />Backup zurückholen</button>
+                  <button className={btnGhost} onClick={() => { offer(`Notenliste_Backup_${L.todayISO()}.json`, JSON.stringify(state, null, 2)); }}><FileJson size={18} />Backup als Datei</button>
+                  <button className={btnGhost} onClick={() => setPasteOpen(true)}><Copy size={18} />Backup einfügen (Text)</button>
+                </div>
+              </div>
+              {signedIn && <div className="flex flex-wrap items-center gap-2">
+                <ConfirmButton className={btnGhost} confirmText="Ja, abmelden" icon={<LogOut size={18} />} onConfirm={() => { syncRef.current && syncRef.current.signOut(); notify('Abgemeldet. Die Daten bleiben auf diesem Gerät.'); }}>Bei Google abmelden</ConfirmButton>
+              </div>}
+              <p className="text-xs text-slate-500 leading-relaxed">Technik: Die Daten liegen in deinem Drive im Ordner „Notenliste“ (Datei „notenliste-daten.json“). Die App sieht nur Dateien, die sie selbst angelegt hat. Ändern zwei Geräte gleichzeitig denselben Kurs, gilt die jüngere Änderung. Google fragt aus Sicherheitsgründen etwa stündlich neu nach.</p>
+              <div>
+                <label className={label} htmlFor="client-id">Google-Client-ID</label>
+                <div className="flex gap-2">
+                  <input id="client-id" className={`${input} font-mono text-xs`} placeholder="….apps.googleusercontent.com" value={cid} onChange={(e) => setCid(e.target.value)} />
+                  <button className={btnGhost} onClick={() => { D.setClientId(cid); notify('Gespeichert. Die App lädt neu.'); setTimeout(() => window.location.reload(), 600); }}>Speichern</button>
+                </div>
+              </div>
+              <div className="pt-3 border-t border-slate-100">
+                <div className="flex flex-wrap gap-2">
+                  <ConfirmButton confirmText="Ja, alles löschen" icon={<Trash2 size={18} />} onConfirm={() => { replaceAll(L.emptyState()); notify('Alle Daten gelöscht, du startest leer'); }}>Alles löschen &amp; leer starten</ConfirmButton>
+                  <ConfirmButton confirmText="Ja, Demodaten laden" icon={<RotateCcw size={18} />} onConfirm={() => { replaceAll(L.demoState()); notify('Demodaten geladen'); }}>Demodaten zurücksetzen</ConfirmButton>
+                </div>
+                <p className="mt-2 text-xs text-slate-500">Beide ersetzen alle Daten auf allen Geräten. Sichere vorher ein Backup.</p>
+              </div>
             </div>
           </details>
+          <input ref={fileRef} id="import-file" type="file" accept=".json,application/json" className="hidden" onChange={(e) => {
+            const f = e.target.files && e.target.files[0]; if (!f) return;
+            const r = new FileReader(); r.onload = () => parseImport(String(r.result)); r.readAsText(f); e.target.value = '';
+          }} />
         </section>
 
         <section className={`${card} p-4 sm:p-5`}>
@@ -1009,40 +1051,6 @@ function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefres
           )}
         </section>
 
-        <section className={`${card} p-4 sm:p-5`}>
-          <h2 className="font-display text-lg font-semibold mb-1 flex items-center gap-2"><HardDrive size={20} className="text-sky-700" />Datensicherung</h2>
-          <p className="text-sm text-slate-600 mb-1">Bist du mit Google angemeldet, legt die App <b>einmal pro Woche automatisch</b> ein Backup im Drive-Ordner „Notenliste“ ab.</p>
-          <p className="text-sm text-slate-600 mb-3">Letztes Backup: {state.prefs.lastBackup ? new Date(state.prefs.lastBackup).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : 'noch keins'}.</p>
-          <button className={`${btnPrimary} w-full`} onClick={backupNow} disabled={drive.busy || !signedIn}>
-            {drive.busy ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />}Backup in Google Drive sichern
-          </button>
-          {!signedIn && <p className="text-xs text-slate-500 mt-1">Für das Drive-Backup zuerst mit Google anmelden. Die Sicherung als Datei geht immer.</p>}
-          {drive.error && <p className="text-sm text-rose-700 mt-2 flex gap-1.5"><AlertTriangle size={16} className="shrink-0 mt-0.5" />{drive.error}</p>}
-          {drive.last && <p className="text-sm text-emerald-800 mt-2">Gespeichert als „{drive.last.name}“ im Drive-Ordner „Notenliste“.{drive.last.link && <> <a className="underline" href={drive.last.link} target="_blank" rel="noopener noreferrer">In Drive öffnen</a></>}</p>}
-          <div className="grid sm:grid-cols-2 gap-2 mt-3 [&>button]:justify-start [&>button]:text-sm">
-            <button className={btnGhost} onClick={() => { offer(`Notenliste_Backup_${L.todayISO()}.json`, JSON.stringify(state, null, 2)); }}><FileJson size={18} />Backup als Datei</button>
-            <button className={btnGhost} onClick={() => fileRef.current && fileRef.current.click()}><Download size={18} />Backup laden (Datei)</button>
-            <button className={btnGhost} onClick={() => setPasteOpen(true)}><Copy size={18} />Backup einfügen (Text)</button>
-          </div>
-          <input ref={fileRef} id="import-file" type="file" accept=".json,application/json" className="hidden" onChange={(e) => {
-            const f = e.target.files && e.target.files[0]; if (!f) return;
-            const r = new FileReader(); r.onload = () => parseImport(String(r.result)); r.readAsText(f); e.target.value = '';
-          }} />
-          {importData && (
-            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
-              <p className="text-amber-900 mb-2"><b>Backup gefunden:</b> {importData.courses.length} Kurse, {importData.pupils.length} Schüler. Beim Laden werden die aktuellen Daten auf allen Geräten ersetzt.</p>
-              <div className="flex gap-2">
-                <button className={`${btn} bg-amber-500 text-white hover:bg-amber-600`} onClick={() => { replaceAll(importData); setImportData(null); notify('Backup geladen'); }}><Check size={18} />Ersetzen &amp; laden</button>
-                <button className={btnGhost} onClick={() => setImportData(null)}>Abbrechen</button>
-              </div>
-            </div>
-          )}
-          <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap gap-2">
-            <ConfirmButton confirmText="Ja, alles löschen" icon={<Trash2 size={18} />} onConfirm={() => { replaceAll(L.emptyState()); notify('Alle Daten gelöscht, du startest leer'); }}>Alles löschen &amp; leer starten</ConfirmButton>
-            <ConfirmButton confirmText="Ja, Demodaten laden" icon={<RotateCcw size={18} />} onConfirm={() => { replaceAll(L.demoState()); notify('Demodaten geladen'); }}>Demodaten zurücksetzen</ConfirmButton>
-          </div>
-          <p className="mt-2 text-xs text-slate-500">Beide Aktionen ersetzen alle Daten auf allen synchronisierten Geräten. Sichere vorher ein Backup.</p>
-        </section>
 
         <GradeKeyEditor state={state} update={update} notify={notify} />
 
