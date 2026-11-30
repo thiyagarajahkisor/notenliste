@@ -341,6 +341,32 @@ function parseDeficit(raw, max) {
   return pts < max ? pts : false;
 }
 
+// Übersicht Punkte → Noten: ganze Noten mit Punktebereich, Feinabstufung (+/-) aufklappbar
+function KeyPreview({ steps, max }) {
+  const [fine, setFine] = useState(false);
+  const num = (v) => String(v).replace('.', ',');
+  const withRange = (list) => list.map((st, i) => ({ ...st, to: i === 0 ? max : list[i - 1].min - 0.5 }));
+  const whole = [];
+  steps.forEach((st) => { const g = Math.round(st.g); const w = whole.find((x) => x.g === g); if (w) w.min = Math.min(w.min, st.min); else whole.push({ g, min: st.min }); });
+  const rows = withRange(fine ? steps : whole);
+  return (
+    <div className="sm:max-w-md rounded-xl bg-slate-50 p-3">
+      <div className="text-xs font-semibold text-slate-500 mb-1.5">So werden die Punkte zu Noten</div>
+      <table className="w-full text-sm tabular-nums">
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.g} className="border-t border-slate-200/70 first:border-0">
+              <td className={`py-1 pr-3 w-16 font-display text-base font-bold ${gradeTone(r.g)}`}>{L.fmtGrade(r.g)}</td>
+              <td className="py-1 text-slate-700">{r.to < r.min ? '–' : r.min === r.to ? `${num(r.min)} Punkte` : `${num(r.min)} bis ${num(r.to)} Punkte`}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {steps.length > 6 && <button type="button" className="mt-1 text-sm text-sky-800 underline min-h-[36px]" onClick={() => setFine(!fine)}>{fine ? 'Nur ganze Noten zeigen' : 'Mit + und - zeigen'}</button>}
+    </div>
+  );
+}
+
 function ExamForm({ initial, onSave, onCancel, prefs }) {
   const [f, setF] = useState(initial);
   const [err, setErr] = useState('');
@@ -377,18 +403,19 @@ function ExamForm({ initial, onSave, onCancel, prefs }) {
         </div>
         <div>
           <span className={label}>Typ</span>
-          <Segmented value={f.type} onChange={(k) => setF({ ...f, type: k, weight: !initial.id ? (k === 'KA' ? 1 : 0.5) : f.weight })} options={[['KA', 'Klassenarbeit'], ['LZK', 'Lernzielkontrolle']]} />
+          <Segmented value={f.type} onChange={(k) => setF({ ...f, type: k })} options={[['KA', 'Klassenarbeit'], ['LZK', 'Lernzielkontrolle']]} />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:max-w-md">
+      <div className="grid grid-cols-1 gap-3 sm:max-w-[220px]">
         <div>
           <label className={label} htmlFor="exam-date">Datum</label>
           <input id="exam-date" type="date" className={input} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value || L.todayISO() })} />
         </div>
-        <div>
-          <div className={label}><label htmlFor="exam-weight">Gewicht</label><Help label="Was heißt Gewicht?">Wie stark diese Arbeit im Vergleich zu den anderen zählt. 1 ist normal, 2 zählt doppelt, 0,5 halb.</Help></div>
-          <input id="exam-weight" inputMode="decimal" className={input} value={String(f.weight).replace('.', ',')} onChange={(e) => setF({ ...f, weight: e.target.value })} />
-        </div>
+      </div>
+      <div>
+        <div className={label}>Wie stark zählt die {f.type === 'KA' ? 'Arbeit' : 'LZK'}?<Help label="Was heißt das?">Im Vergleich zu den anderen {f.type === 'KA' ? 'Klassenarbeiten' : 'Lernzielkontrollen'} im Kurs. Normal heißt: alle zählen gleich. Doppelt zählt wie zwei Arbeiten, halb wie eine halbe.</Help></div>
+        <Segmented value={String(Number(String(f.weight).replace(',', '.')))} onChange={(v) => setF({ ...f, weight: Number(v) })}
+          options={[['1', 'normal'], ['2', 'doppelt'], ['0.5', 'halb'], ...(['1', '2', '0.5'].includes(String(Number(String(f.weight).replace(',', '.')))) ? [] : [[String(f.weight), `×${String(f.weight).replace('.', ',')}`]])]} />
       </div>
       <div className="grid grid-cols-2 gap-3 sm:max-w-md">
         <div>
@@ -401,14 +428,7 @@ function ExamForm({ initial, onSave, onCancel, prefs }) {
         </div>
       </div>
       <p className="text-xs text-slate-500 -mt-1 sm:max-w-md">Leer lassen = Noten direkt eintragen. Mit Höchstpunktzahl trägst du Punkte ein. Ohne Defizitschwelle gilt dein Notenschlüssel aus den Einstellungen.</p>
-      {maxOk && preview && (
-        <div className="sm:max-w-md rounded-xl bg-slate-50 p-3">
-          <div className="text-xs font-semibold text-slate-500 mb-1.5">So werden die Punkte zu Noten</div>
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-1 text-sm tabular-nums">
-            {preview.map((st) => <span key={st.g}><b className={gradeTone(st.g)}>{L.fmtGrade(st.g)}</b> <span className="text-slate-500">ab {String(st.min).replace('.', ',')}</span></span>)}
-          </div>
-        </div>
-      )}
+      {maxOk && preview && <KeyPreview steps={preview} max={maxNum} />}
       {err && <p className="text-sm text-rose-700 flex items-center gap-1.5"><AlertTriangle size={16} />{err}</p>}
       <div className="flex gap-2 justify-end">
         <button type="button" className={btnGhost} onClick={onCancel}>Abbrechen</button>
@@ -488,7 +508,7 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly }
                   <th key={ex.id} className="px-2 py-3 text-left font-normal min-w-[150px] w-[180px]">
                     <div className="flex items-center gap-1.5 mb-1">
                       <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold tracking-wide ${ex.type === 'KA' ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'}`}>{ex.type}</span>
-                      <span className="text-xs text-slate-400 tabular-nums">{L.fmtDateShort(ex.date)} · ×{L.fmtNum(ex.weight, ex.weight % 1 ? 1 : 0)}{ex.maxPoints > 0 ? ` · ${String(ex.maxPoints).replace('.', ',')} P.` : ''}{ex.deficit > 0 ? ` · DS ${String(ex.deficit).replace('.', ',')}` : ''}</span>
+                      <span className="text-xs text-slate-400 tabular-nums">{L.fmtDateShort(ex.date)}{ex.weight === 2 ? ' · zählt doppelt' : ex.weight === 0.5 ? ' · zählt halb' : ex.weight !== 1 ? ` · ×${L.fmtNum(ex.weight, 1)}` : ''}{ex.maxPoints > 0 ? ` · ${String(ex.maxPoints).replace('.', ',')} P.` : ''}{ex.deficit > 0 ? ` · DS ${String(ex.deficit).replace('.', ',')}` : ''}</span>
                     </div>
                     <div className="font-semibold text-slate-800 leading-snug line-clamp-2">{ex.title}</div>
                     {!readOnly && (
