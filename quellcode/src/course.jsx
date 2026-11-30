@@ -609,6 +609,7 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
   const [bulk, setBulk] = useState('');
   const [take, setTake] = useState('');
   const [finalize, setFinalize] = useState(null);
+  const [menu, setMenu] = useState(null);
   const others = state.courses.filter((c) => c.id !== course.id);
   const ro = course.archived;
 
@@ -626,7 +627,7 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
         <div className="rounded-2xl bg-slate-100 p-4 flex flex-wrap items-center gap-3 text-sm text-slate-700">
           <Lock size={20} className="text-slate-500" />
           <span className="flex-1 min-w-[200px]">Dieser Kurs ist archiviert{course.archivedAt ? ` seit ${L.fmtDate(course.archivedAt)}` : ''}. Noten und Stunden sind schreibgeschützt, Zeugnis- und KA-Noten liegen in den Schülerakten.</span>
-          <button className={btnGhost} onClick={() => { upd((c) => { c.archived = false; c.archivedAt = null; }); notify('Kurs wiederhergestellt'); }}><ArchiveRestore size={18} />Wiederherstellen</button>
+          <button className={btnGhost} onClick={() => { update((s) => L.restoreCourse(s, course.id)); notify('Kurs ist wieder auf der Startseite'); }}><ArchiveRestore size={18} />Aus dem Archiv holen</button>
         </div>
       )}
 
@@ -647,10 +648,10 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
             ))}
           </div>
           <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap gap-2">
-            {!ro && <ConfirmButton confirmText="Ja, archivieren" className={btnGhost} icon={<Archive size={18} />} onConfirm={() => { upd((c) => { c.archived = true; c.archivedAt = L.todayISO(); c.draft = null; }); notify(`${course.name} ${course.subject} archiviert`); goHome(); }}>Kurs archivieren</ConfirmButton>}
-            <ConfirmButton confirmText="Endgültig löschen" icon={<Trash2 size={18} />} onConfirm={() => { update((s) => { s.courses = s.courses.filter((c) => c.id !== course.id); }); notify('Kurs gelöscht'); goHome(); }}>Kurs löschen</ConfirmButton>
+            {!ro && <button className={btnGhost} onClick={() => setMenu('archive')}><Archive size={18} />Ins Archiv legen</button>}
+            <button className={btnDanger} onClick={() => setMenu('delete')}><Trash2 size={18} />Kurs löschen</button>
           </div>
-          <p className="mt-2 text-xs text-slate-500">Archivieren behält alles lesbar. Löschen entfernt Stunden und Prüfungen des Kurses, bereits festgeschriebene Noten bleiben in den Schülerakten.</p>
+          <p className="mt-2 text-xs text-slate-500"><b>Ins Archiv legen</b> (Schuljahresende): Der Kurs verschwindet von der Startseite, alle Noten bleiben in den Schülerakten. <b>Löschen</b> entfernt den Kurs mit allen Noten für immer.</p>
         </section>
 
         <section className={`${card} p-4 sm:p-5`}>
@@ -709,16 +710,83 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
       </Modal>
       {finalize && <FinalizeModal half={finalize} course={course} pupils={pupils} tagsById={tagsById} state={state} onClose={() => setFinalize(null)}
         onConfirm={(finals, withKA, archiveAfter) => {
-          update((s) => { L.finalizeHalf(s, course.id, finalize, finals, withKA); if (archiveAfter) { const c = s.courses.find((x) => x.id === course.id); c.archived = true; c.archivedAt = L.todayISO(); c.draft = null; } });
-          notify(`Noten für ${finalize}. Halbjahr in ${pupils.length} Schülerakten gespeichert`);
+          applyFinalize(update, notify, course, finalize, finals, withKA, archiveAfter);
           setFinalize(null);
           if (archiveAfter) goHome();
         }} />}
+      {menu && <CourseMenu state={state} update={update} notify={notify} course={course} tagsById={tagsById} start={menu} onClose={() => setMenu(null)} onDone={goHome} />}
     </div>
   );
 }
 
-function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfirm }) {
+function applyFinalize(update, notify, course, half, finals, withKA, archiveAfter) {
+  update((s) => { L.finalizeHalf(s, course.id, half, finals, withKA); if (archiveAfter) L.archiveCourse(s, course.id); });
+  notify(archiveAfter ? `${course.name} ${course.subject} liegt jetzt im Archiv. Die Noten stehen in den Schülerakten.` : `Noten für ${half}. Halbjahr in den Schülerakten gespeichert`);
+}
+
+const needsYearEnd = (course) => course.studentIds.length > 0 && !(course.finalized && course.finalized[2]);
+
+// Menü für einen Kurs: öffnen, ins Archiv legen (mit Zeugnisnoten), aus dem Archiv holen, löschen
+export function CourseMenu({ state, update, notify, course, tagsById, start = 'menu', onClose, onOpen, onDone }) {
+  const [step, setStep] = useState(() => (start === 'archive' ? (needsYearEnd(course) ? 'finalize' : 'archive') : start));
+  const pupils = useMemo(() => L.coursePupils(state, course), [state, course]);
+  const title = `${course.name} ${course.subject}`;
+  const archiveNow = () => { update((s) => L.archiveCourse(s, course.id)); notify(`${title} liegt jetzt im Archiv. Die Noten stehen in den Schülerakten.`); onClose(); onDone && onDone(); };
+  const del = () => { update((s) => L.deleteCourse(s, course.id)); notify(`${title} wurde gelöscht`); onClose(); onDone && onDone(); };
+
+  if (step === 'finalize') {
+    return <FinalizeModal half={2} archiveMode course={course} pupils={pupils} tagsById={tagsById} state={state} onClose={onClose}
+      onConfirm={(finals) => { applyFinalize(update, notify, course, 2, finals, true, true); onClose(); onDone && onDone(); }} />;
+  }
+  const Option = ({ icon, title: t, text, onClick, danger }) => (
+    <button onClick={onClick} className={`w-full text-left rounded-2xl border px-4 py-3 min-h-[64px] flex items-center gap-3 transition ${danger ? 'border-rose-100 hover:bg-rose-50' : 'border-slate-200 hover:bg-sky-50/60'}`}>
+      <span className={`h-10 w-10 shrink-0 rounded-xl flex items-center justify-center ${danger ? 'bg-rose-50 text-rose-600' : 'bg-sky-50 text-sky-800'}`}>{icon}</span>
+      <span className="min-w-0"><span className={`block font-semibold ${danger ? 'text-rose-700' : 'text-slate-900'}`}>{t}</span><span className="block text-sm text-slate-500">{text}</span></span>
+    </button>
+  );
+  return (
+    <Modal open onClose={onClose} title={title}>
+      {step === 'menu' && (
+        <div className="space-y-2">
+          {onOpen && <Option icon={<FolderOpen size={20} />} title="Kurs öffnen" text="Stunden bewerten und Noten ansehen" onClick={() => { onClose(); onOpen(); }} />}
+          {!course.archived
+            ? <Option icon={<Archive size={20} />} title="Ins Archiv legen" text="Für das Schuljahresende. Alle Noten bleiben in den Schülerakten." onClick={() => (needsYearEnd(course) ? setStep('finalize') : setStep('archive'))} />
+            : <Option icon={<ArchiveRestore size={20} />} title="Aus dem Archiv holen" text="Der Kurs steht wieder auf der Startseite." onClick={() => { update((s) => L.restoreCourse(s, course.id)); notify(`${title} ist wieder auf der Startseite`); onClose(); }} />}
+          <Option danger icon={<Trash2 size={20} />} title="Kurs löschen" text="Entfernt den Kurs mit allen Noten für immer." onClick={() => setStep('delete')} />
+        </div>
+      )}
+      {step === 'archive' && (
+        <div className="space-y-4">
+          <p className="text-slate-700">Der Kurs kommt ins <b>Archiv</b> unten auf der Startseite. Dort kannst du ihn jederzeit ansehen oder zurückholen.</p>
+          <ul className="text-sm text-slate-600 space-y-1.5">
+            <li className="flex gap-2"><Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />Zeugnis- und KA-Noten bleiben in den Schülerakten und in der Entwicklung.</li>
+            <li className="flex gap-2"><Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />Der Kurs ist danach nur noch lesbar.</li>
+            {course.draft && <li className="flex gap-2"><AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" />Die offene Stunde wird verworfen.</li>}
+          </ul>
+          <div className="flex flex-wrap gap-2 justify-end">
+            <button className={btnGhost} onClick={() => (start === 'menu' ? setStep('menu') : onClose())}>Abbrechen</button>
+            <button className={btnPrimary} onClick={archiveNow}><Archive size={18} />Ins Archiv legen</button>
+          </div>
+        </div>
+      )}
+      {step === 'delete' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-rose-50 border border-rose-100 p-4 text-rose-900">
+            <p className="font-semibold mb-1">Wirklich löschen?</p>
+            <p className="text-sm">Der Kurs verschwindet mit allen Stunden, Klassenarbeiten und Zeugnisnoten. Schüler, die in keinem anderen Kurs sind, werden mit entfernt. Das lässt sich nicht rückgängig machen.</p>
+          </div>
+          {!course.archived && course.lessons.length + course.exams.length > 0 && <p className="text-sm text-slate-600">Tipp: Am Schuljahresende besser <b>Ins Archiv legen</b>. Dann bleiben die Noten erhalten.</p>}
+          <div className="flex flex-wrap gap-2 justify-end">
+            <button className={btnGhost} onClick={() => (start === 'menu' ? setStep('menu') : onClose())}>Abbrechen</button>
+            <button className={`${btn} bg-rose-600 text-white hover:bg-rose-700`} onClick={del}><Trash2 size={18} />Ja, endgültig löschen</button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfirm, archiveMode }) {
   const [finals, setFinals] = useState(() => {
     const o = {};
     pupils.forEach((p) => {
@@ -730,12 +798,18 @@ function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfi
   const [withKA, setWithKA] = useState(true);
   const [archiveAfter, setArchiveAfter] = useState(false);
   return (
-    <Modal open onClose={onClose} title={`Noten festschreiben: ${half}. Halbjahr`}
+    <Modal open onClose={onClose} title={archiveMode ? `Schuljahr abschließen: ${course.name} ${course.subject}` : `Noten festschreiben: ${half}. Halbjahr`}
       footer={<div className="flex flex-wrap items-center gap-3 justify-end">
         <button className={btnGhost} onClick={onClose}>Abbrechen</button>
-        <button className={btnPrimary} onClick={() => onConfirm(finals, withKA, archiveAfter)}><Check size={18} />In Schülerakten speichern</button>
+        <button className={btnPrimary} onClick={() => onConfirm(finals, archiveMode || withKA, archiveMode || archiveAfter)}>{archiveMode ? <><Archive size={18} />Speichern &amp; ins Archiv</> : <><Check size={18} />In Schülerakten speichern</>}</button>
       </div>}>
-      <p className="text-sm text-slate-600 mb-3">Vorgeschlagen ist der gerundete Gesamtschnitt. Passe die Zeugnisnote an, wenn du pädagogisch anders entscheidest.</p>
+      {archiveMode ? (
+        <div className="text-sm text-slate-600 mb-3 space-y-1">
+          <p><b>Schritt 1:</b> Prüfe die Zeugnisnoten. Vorgeschlagen ist der gerundete Gesamtschnitt, du kannst jede Note ändern.</p>
+          <p><b>Schritt 2:</b> Tippe auf „Speichern &amp; ins Archiv“. Zeugnisnoten und alle Klassenarbeiten kommen in die Schülerakten, der Kurs ins Archiv unten auf der Startseite.</p>
+          {course.draft && <p className="text-amber-700">Die offene Stunde wird dabei verworfen.</p>}
+        </div>
+      ) : <p className="text-sm text-slate-600 mb-3">Vorgeschlagen ist der gerundete Gesamtschnitt. Passe die Zeugnisnote an, wenn du pädagogisch anders entscheidest.</p>}
       <ul className="divide-y divide-slate-100">
         {pupils.map((p) => {
           const r = L.computeStudent(p.id, course, tagsById);
@@ -750,8 +824,8 @@ function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfi
           );
         })}
       </ul>
-      <label className="mt-4 flex items-center gap-3 min-h-[44px]"><input type="checkbox" className="h-5 w-5 accent-sky-800" checked={withKA} onChange={(e) => setWithKA(e.target.checked)} />Klassenarbeitsnoten mit übernehmen</label>
-      {half === 2 && <label className="flex items-center gap-3 min-h-[44px]"><input type="checkbox" className="h-5 w-5 accent-sky-800" checked={archiveAfter} onChange={(e) => setArchiveAfter(e.target.checked)} />Kurs danach archivieren (Schuljahresende)</label>}
+      {!archiveMode && <label className="mt-4 flex items-center gap-3 min-h-[44px]"><input type="checkbox" className="h-5 w-5 accent-sky-800" checked={withKA} onChange={(e) => setWithKA(e.target.checked)} />Klassenarbeitsnoten mit übernehmen</label>}
+      {half === 2 && !archiveMode && <label className="flex items-center gap-3 min-h-[44px]"><input type="checkbox" className="h-5 w-5 accent-sky-800" checked={archiveAfter} onChange={(e) => setArchiveAfter(e.target.checked)} />Kurs danach archivieren (Schuljahresende)</label>}
     </Modal>
   );
 }

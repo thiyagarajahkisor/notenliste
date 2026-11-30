@@ -3,13 +3,13 @@ import { createRoot } from 'react-dom/client';
 import {
   ClipboardCheck, BookOpen, BarChart3, Settings, Plus, Trash2, Pencil, Check, X, ChevronLeft, ChevronDown, Download, Upload,
   RotateCcw, Copy, AlertTriangle, ShieldCheck, FileJson, RefreshCw, Cloud, CloudOff, HardDrive, Archive, GraduationCap,
-  Search, FolderOpen, Layers, Smartphone, Loader2, FileSpreadsheet, SlidersHorizontal, LogIn, LogOut, MonitorDown, Share,
+  Search, FolderOpen, Layers, Smartphone, Loader2, FileSpreadsheet, SlidersHorizontal, LogIn, LogOut, MonitorDown, Share, MoreHorizontal,
 } from 'lucide-react';
 import * as L from './logic.js';
 import { createSync } from './sync.js';
 import * as D from './drive.js';
 import { CHIP, gradeTone, btn, btnPrimary, btnGhost, input, card, label, Logo, Modal, ConfirmButton, TrendIcon, EmptyState, Segmented } from './ui.jsx';
-import { LessonTab, GradebookTab, DashboardTab, CourseAdminTab, CourseForm, addNamesToCourse } from './course.jsx';
+import { LessonTab, GradebookTab, DashboardTab, CourseAdminTab, CourseForm, CourseMenu, addNamesToCourse } from './course.jsx';
 
 /* ---------- Plattform-Helfer ---------- */
 
@@ -275,6 +275,8 @@ function SyncBadge({ sync, refreshing, onRefresh, onSetup }) {
 function HomeView({ state, update, notify, tagsById, openCourse, goSettings, sync, doRefresh }) {
   const [creating, setCreating] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
+  const [menuId, setMenuId] = useState(null);
+  const menuCourse = menuId ? state.courses.find((c) => c.id === menuId) : null;
   const active = state.courses.filter((c) => !c.archived);
   const archived = state.courses.filter((c) => c.archived);
   const byYear = {};
@@ -300,7 +302,7 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-semibold text-slate-900">Meine Kurse</h1>
-          <p className="text-slate-500 text-sm">Schuljahr {L.currentSchoolYear()} · Tippe einen Kurs an, um ihn zu öffnen.</p>
+          <p className="text-slate-500 text-sm">Schuljahr {L.currentSchoolYear()} · Kurs antippen zum Öffnen, <MoreHorizontal size={16} className="inline -mt-0.5" /> zum Archivieren oder Löschen.</p>
         </div>
         <button className={btnPrimary} onClick={() => setCreating(true)}><Plus size={18} />Neuer Kurs</button>
       </div>
@@ -325,8 +327,15 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
         </div>
       )}
 
+      {active.length === 0 && (
+        <div className={`${card} p-5 text-center text-slate-600`}>
+          <p className="font-semibold text-slate-800 mb-1">Keine laufenden Kurse</p>
+          <p className="text-sm mb-3">Leg mit „Neuer Kurs“ einen Kurs an.{archived.length > 0 ? ' Deine abgeschlossenen Kurse findest du unten im Archiv.' : ''}</p>
+          <button className={btnPrimary} onClick={() => setCreating(true)}><Plus size={18} />Neuer Kurs</button>
+        </div>
+      )}
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        {active.map((c) => <CourseCard key={c.id} c={c} tagsById={tagsById} color={subjectColor(c.subject, allSubjects)} onOpen={() => openCourse(c.id)} />)}
+        {active.map((c) => <CourseCard key={c.id} c={c} tagsById={tagsById} color={subjectColor(c.subject, allSubjects)} onOpen={() => openCourse(c.id)} onMenu={() => setMenuId(c.id)} />)}
       </div>
 
       {archived.length > 0 && (
@@ -335,16 +344,19 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
             <Archive size={18} className="text-slate-400" />Archiv <span className="text-slate-400 font-normal tabular-nums">({archived.length})</span>
             <ChevronDown size={18} className={`transition ${showArchive ? 'rotate-180' : ''}`} />
           </button>
-          {showArchive && Object.keys(byYear).sort().reverse().map((y) => (
+          <p className="text-sm text-slate-500 -mt-1">Abgeschlossene Kurse, nur lesbar. Ihre Noten stehen weiter in den Schülerakten und in der Entwicklung.</p>
+          {(showArchive || active.length === 0) && Object.keys(byYear).sort().reverse().map((y) => (
             <div key={y} className="mt-2">
               <div className={label}>Schuljahr {y}</div>
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {byYear[y].map((c) => <CourseCard key={c.id} c={c} tagsById={tagsById} color={subjectColor(c.subject, allSubjects)} onOpen={() => openCourse(c.id)} archived />)}
+                {byYear[y].map((c) => <CourseCard key={c.id} c={c} tagsById={tagsById} color={subjectColor(c.subject, allSubjects)} onOpen={() => openCourse(c.id)} onMenu={() => setMenuId(c.id)} archived />)}
               </div>
             </div>
           ))}
         </section>
       )}
+
+      {menuCourse && <CourseMenu state={state} update={update} notify={notify} course={menuCourse} tagsById={tagsById} onClose={() => setMenuId(null)} onOpen={() => openCourse(menuCourse.id)} />}
 
       <Modal open={creating} onClose={() => setCreating(false)} title="Neuer Kurs">
         {creating && <CourseForm isNew state={state} initial={{ id: null, name: '', subject: '', grade: null, schoolYear: L.currentSchoolYear() }} onCancel={() => setCreating(false)} onSave={create} />}
@@ -353,14 +365,25 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
   );
 }
 
-function CourseCard({ c, tagsById, color, onOpen, archived }) {
+function CourseCard(props) {
+  return (
+    <div className="relative">
+      <CourseCardBody {...props} />
+      <button onClick={props.onMenu} className="absolute top-2 right-2 h-11 w-11 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-slate-800" aria-label={`Optionen für ${props.c.name} ${props.c.subject}`}>
+        <MoreHorizontal size={22} />
+      </button>
+    </div>
+  );
+}
+
+function CourseCardBody({ c, tagsById, color, onOpen, archived }) {
   const last = c.lessons.reduce((m, l) => (l.date > m ? l.date : m), '');
   const avg = useMemo(() => {
     const vals = c.studentIds.map((id) => L.computeStudent(id, c, tagsById).total).filter((v) => v != null);
     return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
   }, [c, tagsById]);
   return (
-    <button onClick={onOpen} className={`text-left ${card} p-4 min-h-[150px] flex flex-col gap-3 hover:border-sky-300 hover:shadow-md active:scale-[.99] transition ${archived ? 'opacity-80' : ''}`}>
+    <button onClick={onOpen} className={`w-full text-left ${card} p-4 pr-14 min-h-[150px] flex flex-col gap-3 hover:border-sky-300 hover:shadow-md active:scale-[.99] transition ${archived ? 'opacity-80' : ''}`}>
       <div className="flex items-start gap-3">
         <span className="h-12 min-w-[48px] px-2 rounded-2xl flex items-center justify-center font-display font-bold text-lg text-white" style={{ background: color }}>{c.name}</span>
         <div className="min-w-0 flex-1">
@@ -368,9 +391,8 @@ function CourseCard({ c, tagsById, color, onOpen, archived }) {
           <div className="text-xs text-slate-500">{c.grade ? `Klasse ${c.grade} · ` : ''}{c.schoolYear}</div>
         </div>
         {c.draft && !archived && <span className="rounded-full bg-sky-100 text-sky-800 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">Stunde offen</span>}
-        {archived && <Archive size={18} className="text-slate-400" />}
       </div>
-      <div className="mt-auto grid grid-cols-3 gap-2 text-center">
+      <div className="-mr-10 mt-auto grid grid-cols-3 gap-2 text-center">
         <div className="rounded-xl bg-slate-50 py-1.5"><div className="font-semibold tabular-nums">{c.studentIds.length}</div><div className="text-[11px] text-slate-500">Schüler</div></div>
         <div className="rounded-xl bg-slate-50 py-1.5"><div className="font-semibold tabular-nums">{c.lessons.length}</div><div className="text-[11px] text-slate-500">{last ? `zuletzt ${L.fmtDateShort(last)}` : 'Stunden'}</div></div>
         <div className="rounded-xl bg-slate-50 py-1.5"><div className={`font-semibold tabular-nums ${gradeTone(avg)}`}>{L.fmtNum(avg)}</div><div className="text-[11px] text-slate-500">Kursschnitt</div></div>

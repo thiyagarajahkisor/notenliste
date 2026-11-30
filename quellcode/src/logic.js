@@ -360,19 +360,56 @@ export function finalizeHalf(state, courseId, half, finals, withKA) {
       const entry = { id: zid, kind: 'zeugnis', subject: c.subject, grade: c.grade, half, schoolYear: c.schoolYear, value: v, courseId: c.id };
       if (i >= 0) list[i] = entry; else list.push(entry);
     } else if (i >= 0) list.splice(i, 1);
-    if (withKA) {
-      c.exams.filter((x) => x.type === 'KA').forEach((x) => {
-        const kid = `${pid}_${c.id}_${x.id}`;
-        const j = list.findIndex((e) => e.id === kid);
-        const g = x.grades[pid];
-        if (g == null) { if (j >= 0) list.splice(j, 1); return; }
-        const entry = { id: kid, kind: 'ka', subject: c.subject, grade: c.grade, half: halfOfDate(x.date), schoolYear: c.schoolYear, title: x.title, value: g, date: x.date, courseId: c.id, examId: x.id };
-        if (j >= 0) list[j] = entry; else list.push(entry);
-      });
-    }
   });
+  if (withKA) copyKAToHistory(state, courseId);
   c.finalized = { ...(c.finalized || {}), [half]: true };
 }
+
+// Alle KA-Noten eines Kurses in die Schülerakten übernehmen (bestehende Einträge werden aktualisiert)
+export function copyKAToHistory(state, courseId) {
+  const c = state.courses.find((x) => x.id === courseId);
+  if (!c) return;
+  c.studentIds.forEach((pid) => {
+    const list = (state.history[pid] = state.history[pid] || []);
+    c.exams.filter((x) => x.type === 'KA').forEach((x) => {
+      const kid = `${pid}_${c.id}_${x.id}`;
+      const j = list.findIndex((e) => e.id === kid);
+      const g = x.grades[pid];
+      if (g == null) { if (j >= 0) list.splice(j, 1); return; }
+      const entry = { id: kid, kind: 'ka', subject: c.subject, grade: c.grade, half: halfOfDate(x.date), schoolYear: c.schoolYear, title: x.title, value: g, date: x.date, courseId: c.id, examId: x.id };
+      if (j >= 0) list[j] = entry; else list.push(entry);
+    });
+  });
+}
+
+// Archivieren: KA-Noten sichern, Kurs schreibgeschützt ins Archiv legen
+export function archiveCourse(state, courseId) {
+  const c = state.courses.find((x) => x.id === courseId);
+  if (!c) return;
+  copyKAToHistory(state, courseId);
+  c.archived = true;
+  c.archivedAt = todayISO();
+  c.draft = null;
+}
+export function restoreCourse(state, courseId) {
+  const c = state.courses.find((x) => x.id === courseId);
+  if (c) { c.archived = false; c.archivedAt = null; }
+}
+
+// Komplett löschen: Kurs, seine Noten in den Schülerakten und Schüler, die sonst nirgends vorkommen
+export function deleteCourse(state, courseId) {
+  const c = state.courses.find((x) => x.id === courseId);
+  if (!c) return;
+  state.courses = state.courses.filter((x) => x.id !== courseId);
+  Object.keys(state.history).forEach((pid) => {
+    state.history[pid] = state.history[pid].filter((e) => e.courseId !== courseId);
+    if (!state.history[pid].length) delete state.history[pid];
+  });
+  const used = new Set(state.courses.flatMap((x) => x.studentIds));
+  state.pupils = state.pupils.filter((p) => used.has(p.id) || (state.history[p.id] || []).length);
+}
+export const courseHistoryCount = (state, courseId) =>
+  Object.values(state.history).reduce((n, list) => n + list.filter((e) => e.courseId === courseId).length, 0);
 export const halfOfDate = (d) => { const m = Number(String(d).slice(5, 7)); return m >= 8 || m === 1 ? 1 : 2; };
 
 export const periodKey = (e) => (Number(e.grade) || 0) * 10 + (Number(e.half) || 1);
@@ -386,9 +423,10 @@ export function developmentFor(state, pid, subject, maxGrade, prefs, tagsById) {
   const ka = hist.filter((e) => e.kind === 'ka');
   // laufende Kurse: noch nicht festgeschriebene KAs und aktueller Schnitt
   const live = [];
-  state.courses.filter((c) => !c.archived && subjectKey(c.subject) === key && c.studentIds.includes(pid) && (!maxGrade || !c.grade || c.grade <= maxGrade)).forEach((c) => {
+  state.courses.filter((c) => subjectKey(c.subject) === key && c.studentIds.includes(pid) && (!maxGrade || !c.grade || c.grade <= maxGrade)).forEach((c) => {
     c.exams.filter((x) => x.type === 'KA' && x.grades[pid] != null && !ka.some((e) => e.examId === x.id && e.courseId === c.id))
       .forEach((x) => ka.push({ id: 'live_' + x.id, kind: 'ka', subject: c.subject, grade: c.grade, half: halfOfDate(x.date), title: x.title, value: x.grades[pid], date: x.date, live: true }));
+    if (c.archived) return;
     const r = computeStudent(pid, c, tagsById);
     if (r.total != null) live.push({ grade: c.grade, half: currentHalf(), value: r.total, course: c });
   });
