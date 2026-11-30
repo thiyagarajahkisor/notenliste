@@ -13,9 +13,93 @@ const useCourseUpdate = (update, course) => (fn, after) => update((s) => { const
 
 /* ---------- Stunden-Bewertung ---------- */
 
+/* ---------- Sitzplan ---------- */
+
+function autoSeat(seating, ids) {
+  const taken = new Set(Object.values(seating.pos));
+  const free = [];
+  for (let r = 0; r < seating.rows; r++) for (let c = 0; c < seating.cols; c++) if (!taken.has(`${r}-${c}`)) free.push(`${r}-${c}`);
+  ids.filter((id) => !seating.pos[id]).forEach((id) => { const f = free.shift(); if (f) seating.pos[id] = f; });
+}
+
+function SeatPlan({ course, pupils, entryOf, onOpen, upd }) {
+  const [edit, setEdit] = useState(false);
+  const [sel, setSel] = useState(null); // ausgewählter Schüler beim Umsetzen
+  const seating = course.seating || { rows: 4, cols: 6, pos: {} };
+  const ids = pupils.map((p) => p.id);
+  const byPos = {};
+  Object.entries(seating.pos).forEach(([pid, k]) => { if (ids.includes(pid)) byPos[k] = pid; });
+  const unplaced = pupils.filter((p) => !Object.values(byPos).includes(p.id));
+  const byId = Object.fromEntries(pupils.map((p) => [p.id, p]));
+  const save = (fn) => upd((c) => { c.seating = c.seating ? { ...c.seating, pos: { ...c.seating.pos } } : { rows: 4, cols: 6, pos: {} }; fn(c.seating); });
+  // Beim ersten Öffnen alle der Reihe nach setzen
+  useEffect(() => { if (!course.seating) save((st) => { st.rows = Math.max(3, Math.ceil(ids.length / 6)); autoSeat(st, ids); }); }, [course.id]);
+  const tapSeat = (key) => {
+    const occupant = byPos[key];
+    if (!edit) { if (occupant) onOpen(occupant); return; }
+    if (!sel) { if (occupant) setSel(occupant); return; }
+    if (sel === occupant) { setSel(null); return; }
+    save((st) => { const from = st.pos[sel]; st.pos[sel] = key; if (occupant) { if (from) st.pos[occupant] = from; else delete st.pos[occupant]; } });
+    setSel(null);
+  };
+  const resize = (dr, dc) => save((st) => {
+    st.rows = Math.max(1, Math.min(10, st.rows + dr)); st.cols = Math.max(1, Math.min(10, st.cols + dc));
+    Object.entries(st.pos).forEach(([pid, k]) => { const [r, c] = k.split('-').map(Number); if (r >= st.rows || c >= st.cols) delete st.pos[pid]; });
+  });
+  const Stepper = ({ text, onMinus, onPlus }) => (
+    <span className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-1">
+      <button className="h-10 w-10 rounded-lg hover:bg-slate-100 text-lg" onClick={onMinus} aria-label={`${text} weniger`}>−</button>
+      <span className="text-sm tabular-nums w-20 text-center">{text}</span>
+      <button className="h-10 w-10 rounded-lg hover:bg-slate-100 text-lg" onClick={onPlus} aria-label={`${text} mehr`}>+</button>
+    </span>
+  );
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {edit ? (
+          <>
+            <Stepper text={`${seating.rows} Reihen`} onMinus={() => resize(-1, 0)} onPlus={() => resize(1, 0)} />
+            <Stepper text={`${seating.cols} Plätze`} onMinus={() => resize(0, -1)} onPlus={() => resize(0, 1)} />
+            <button className={`${btnPrimary} ml-auto`} onClick={() => { setEdit(false); setSel(null); }}><Check size={18} />Fertig</button>
+          </>
+        ) : <button className={`${btnGhost} ml-auto`} onClick={() => setEdit(true)}><Pencil size={16} />Sitzplan ändern</button>}
+      </div>
+      {edit && <p className="text-sm text-sky-900 bg-sky-50 rounded-xl px-3 py-2">{sel ? `${byId[sel].name}: Tippe jetzt auf den neuen Platz.` : 'Tippe auf einen Schüler und danach auf seinen neuen Platz. Sitzt dort schon jemand, tauschen beide.'}</p>}
+      {unplaced.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-slate-500">Noch ohne Platz:</span>
+          {unplaced.map((p) => <button key={p.id} onClick={() => (edit ? setSel(sel === p.id ? null : p.id) : onOpen(p.id))} className={`rounded-full border px-3 min-h-[36px] ${sel === p.id ? 'border-sky-500 bg-sky-100' : 'border-slate-200 bg-white'}`}>{p.name}</button>)}
+          {edit && <button className={`${btnGhost} !text-sm`} onClick={() => save((st) => autoSeat(st, ids))}>Auf freie Plätze verteilen</button>}
+        </div>
+      )}
+      <div className="overflow-x-auto pb-1">
+        <div className="mx-auto mb-2 w-1/2 min-w-[160px] rounded-lg bg-slate-700 text-white text-xs text-center py-1">Tafel</div>
+        <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${seating.cols}, minmax(84px, 1fr))` }}>
+          {Array.from({ length: seating.rows * seating.cols }, (_, i) => {
+            const key = `${Math.floor(i / seating.cols)}-${i % seating.cols}`;
+            const pid = byPos[key];
+            const p = pid && byId[pid];
+            if (!p) return <button key={key} onClick={() => tapSeat(key)} disabled={!edit} aria-label="Freier Platz" className={`min-h-[76px] rounded-xl border-2 border-dashed ${edit && sel ? 'border-sky-300 bg-sky-50/50' : 'border-slate-200'}`} />;
+            const e = entryOf(pid);
+            return (
+              <button key={key} onClick={() => tapSeat(key)} className={`min-h-[76px] rounded-xl border bg-white p-1.5 flex flex-col items-center justify-center gap-1 transition active:scale-[.98] ${sel === pid ? 'ring-4 ring-sky-300 border-sky-500' : 'border-slate-200 hover:border-sky-300'}`}>
+                <span className={`h-9 min-w-[36px] px-1 rounded-lg border-2 flex items-center justify-center font-mono font-bold ${e.grade === 'fehlt' ? 'text-[10px]' : 'text-lg'} ${LESSON_STYLE[e.grade]}`}>{e.grade}</span>
+                <span className={`text-xs font-semibold leading-tight text-center line-clamp-2 ${e.grade === 'fehlt' ? 'text-slate-400' : 'text-slate-800'}`}>{p.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function LessonTab({ state, update, notify, course, pupils, tagsById, goTab }) {
   const [openSid, setOpenSid] = useState(null);
   const [justSaved, setJustSaved] = useState(false);
+  const viewKey = `lernkompass.view.${course.id}`;
+  const [view, setViewRaw] = useState(() => { try { return localStorage.getItem(viewKey) || 'liste'; } catch (e) { return 'liste'; } });
+  const setView = (v) => { setViewRaw(v); try { localStorage.setItem(viewKey, v); } catch (e) { /* egal */ } };
   const upd = useCourseUpdate(update, course);
   if (!pupils.length) return <EmptyState icon={<Users />} title={`${course.name} hat noch keine Schüler`} text="Füge Schüler einzeln, per Liste oder aus einem anderen Kurs hinzu." action={<button className={btnPrimary} onClick={() => goTab('kurs')}><Plus size={18} />Schüler hinzufügen</button>} />;
 
@@ -95,6 +179,10 @@ export function LessonTab({ state, update, notify, course, pupils, tagsById, goT
           <span className="rounded-full bg-amber-50 text-amber-800 px-2.5 py-1 tabular-nums">{counts.neg} negativ</span>
           <span className="rounded-full bg-slate-100 text-slate-500 px-2.5 py-1 tabular-nums">{counts.fehlt} fehlt</span>
         </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <Segmented value={view} onChange={setView} options={[['liste', 'Liste'], ['sitzplan', 'Sitzplan']]} small />
+        </div>
+        {view === 'sitzplan' ? <SeatPlan course={course} pupils={pupils} entryOf={entryOf} onOpen={setOpenSid} upd={upd} /> : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           {pupils.map((p) => {
             const e = entryOf(p.id);
@@ -115,6 +203,7 @@ export function LessonTab({ state, update, notify, course, pupils, tagsById, goT
             );
           })}
         </div>
+        )}
       </section>
 
       <div className="sticky bottom-[calc(70px+env(safe-area-inset-bottom,0px))] md:bottom-4 z-20 flex justify-center">
