@@ -805,20 +805,23 @@ function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfi
       </div>}>
       {archiveMode ? (
         <div className="text-sm text-slate-600 mb-3 space-y-1">
-          <p><b>Schritt 1:</b> Prüfe die Zeugnisnoten. Vorgeschlagen ist der gerundete Gesamtschnitt, du kannst jede Note ändern.</p>
+          <p><b>Schritt 1:</b> Prüfe rechts die Zeugnisnoten. Die App schlägt den gerundeten Schnitt vor, du kannst jede Note ändern. „keine“ heißt: Für diesen Schüler wird keine Zeugnisnote gespeichert.</p>
           <p><b>Schritt 2:</b> Tippe auf „Speichern &amp; ins Archiv“. Zeugnisnoten und alle Klassenarbeiten kommen in die Schülerakten, der Kurs ins Archiv unten auf der Startseite.</p>
           {course.draft && <p className="text-amber-700">Die offene Stunde wird dabei verworfen.</p>}
         </div>
-      ) : <p className="text-sm text-slate-600 mb-3">Vorgeschlagen ist der gerundete Gesamtschnitt. Passe die Zeugnisnote an, wenn du pädagogisch anders entscheidest.</p>}
+      ) : <p className="text-sm text-slate-600 mb-3">Rechts steht die Zeugnisnote, die gespeichert wird. Die App schlägt den gerundeten Schnitt vor, du kannst jede Note ändern.</p>}
+      <div className="flex items-center gap-3 pb-1 border-b border-slate-200 text-xs font-semibold text-slate-500">
+        <span className="flex-1">Schüler</span><span className="w-28 text-right">Berechneter Schnitt</span><span className="w-20 text-center">Zeugnisnote</span>
+      </div>
       <ul className="divide-y divide-slate-100">
         {pupils.map((p) => {
           const r = L.computeStudent(p.id, course, tagsById);
           return (
             <li key={p.id} className="py-2 flex items-center gap-3">
-              <span className="flex-1 font-medium">{p.name}</span>
-              <span className={`text-sm tabular-nums ${gradeTone(r.total)}`}>Ø {L.fmtNum(r.total)}</span>
+              <span className="flex-1 font-medium min-w-0 truncate">{p.name}</span>
+              <span className={`w-28 text-right text-sm tabular-nums ${r.total == null ? 'text-slate-400' : gradeTone(r.total)}`}>{r.total == null ? 'noch keine Noten' : L.fmtNum(r.total)}</span>
               <select aria-label={`Zeugnisnote ${p.name}`} className={`${input} !w-20 text-center font-semibold`} value={finals[p.id] ?? ''} onChange={(e) => setFinals({ ...finals, [p.id]: e.target.value ? Number(e.target.value) : null })}>
-                <option value="">–</option>{[1, 2, 3, 4, 5, 6].map((g) => <option key={g} value={g}>{g}</option>)}
+                <option value="">keine</option>{[1, 2, 3, 4, 5, 6].map((g) => <option key={g} value={g}>{g}</option>)}
               </select>
             </li>
           );
