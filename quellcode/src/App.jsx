@@ -182,7 +182,7 @@ function App() {
               </div>
             </button>
           )}
-          <SyncBadge sync={sync} refreshing={refreshing} onRefresh={() => doRefresh(sync.mode === 'signedout')} onSetup={() => { setNav({ ...NAV0, main: 'einstellungen' }); window.scrollTo(0, 0); }} />
+          <div className="lg:order-last"><SyncBadge sync={sync} refreshing={refreshing} onRefresh={() => doRefresh(sync.mode === 'signedout')} onSetup={() => { setNav({ ...NAV0, main: 'einstellungen' }); window.scrollTo(0, 0); }} /></div>
           <nav className="hidden md:flex gap-1 bg-slate-100 rounded-2xl p-1 w-full lg:w-auto" aria-label="Bereiche">
             {tabs.map((t) => {
               const I = t.icon;
