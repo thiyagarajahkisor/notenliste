@@ -103,12 +103,40 @@ export const parsePoints = (raw) => {
   const v = Number(t);
   return Number.isFinite(v) && v >= 0 ? { ok: true, value: Math.round(v * 2) / 2 } : { ok: false };
 };
+// Notenschlüssel über die Defizitschwelle: ab der Schwelle gibt es mindestens 4-, darüber wird gleichmäßig
+// bis zur Höchstpunktzahl verteilt (1 bis 4-). Darunter 5+ bis 5- bis 40 % der Schwelle, sonst 6.
+const STEPS_T = [1, 1.3, 1.7, 2, 2.3, 2.7, 3, 3.3, 3.7, 4, 4.3];
+export function deficitSteps(max, D, tendency) {
+  const upper = tendency ? STEPS_T : [1, 2, 3, 4];
+  const w = (max - D) / upper.length;
+  const out = upper.map((g, i) => ({ g, from: max - (i + 1) * w }));
+  out[out.length - 1].from = D;
+  const lo5 = 0.4 * D;
+  const lower = tendency ? [4.7, 5, 5.3] : [5];
+  const w5 = (D - lo5) / lower.length;
+  lower.forEach((g, i) => out.push({ g, from: D - (i + 1) * w5 }));
+  out[out.length - 1].from = lo5;
+  out.push({ g: 6, from: 0 });
+  return out;
+}
+export function gradeFromDeficit(points, max, D, tendency) {
+  if (points == null || !(max > 0) || !(D > 0) || D >= max) return null;
+  const steps = deficitSteps(max, D, tendency);
+  for (const st of steps) if (points >= st.from - 1e-9) return st.g;
+  return 6;
+}
+export function examGrade(x, points, prefs) {
+  if (points == null) return null;
+  const key = getKey(prefs);
+  if (x.deficit > 0 && x.deficit < x.maxPoints) return gradeFromDeficit(points, x.maxPoints, x.deficit, key.tendency);
+  return gradeFromPoints(points, x.maxPoints, key);
+}
+
 // Noten aller Punkte-Arbeiten neu berechnen (nach Änderung des Schlüssels oder der Höchstpunktzahl)
 export function recomputePointExams(state, onlyCourseId) {
-  const key = getKey(state.prefs);
   state.courses.filter((c) => (onlyCourseId ? c.id === onlyCourseId : !c.archived)).forEach((c) => c.exams.forEach((x) => {
     if (!(x.maxPoints > 0) || !x.points) return;
-    Object.entries(x.points).forEach(([pid, pts]) => { x.grades[pid] = gradeFromPoints(pts, x.maxPoints, key); });
+    Object.entries(x.points).forEach(([pid, pts]) => { x.grades[pid] = examGrade(x, pts, state.prefs); });
   }));
 }
 

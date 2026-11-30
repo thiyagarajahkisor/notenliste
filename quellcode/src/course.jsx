@@ -330,9 +330,33 @@ function GradeCell({ value, onCommit, id, disabled }) {
   );
 }
 
-function ExamForm({ initial, onSave, onCancel }) {
+// Defizitschwelle lesen: Punkte („20“) oder Prozent („50 %“). Ergebnis Punkte, null (leer) oder false (ungültig).
+function parseDeficit(raw, max) {
+  const t = String(raw ?? '').trim().replace(',', '.');
+  if (t === '' || !(max > 0)) return null;
+  const pct = /%$/.test(t);
+  const v = Number(t.replace('%', '').trim());
+  if (!Number.isFinite(v) || v <= 0) return false;
+  const pts = pct ? Math.round((v / 100) * max * 2) / 2 : v;
+  return pts < max ? pts : false;
+}
+
+function ExamForm({ initial, onSave, onCancel, prefs }) {
   const [f, setF] = useState(initial);
   const [err, setErr] = useState('');
+  const maxNum = Number(String(f.maxPoints ?? '').replace(',', '.'));
+  const maxOk = maxNum > 0;
+  const dz = maxOk ? parseDeficit(f.deficit, maxNum) : null;
+  const preview = useMemo(() => {
+    if (!maxOk) return null;
+    const key = L.getKey(prefs);
+    const half = (v) => Math.ceil(v * 2 - 1e-9) / 2;
+    if (dz) return L.deficitSteps(maxNum, dz, key.tendency).map((st) => ({ g: st.g, min: half(st.from) }));
+    if (dz === false) return null;
+    const out = [];
+    for (let pts = maxNum * 2; pts >= 0; pts--) { const g = L.gradeFromPoints(pts / 2, maxNum, key); if (!out.length || out[out.length - 1].g !== g) out.push({ g, min: pts / 2 }); else out[out.length - 1].min = pts / 2; }
+    return out;
+  }, [maxOk, maxNum, dz, prefs]);
   const submit = (e) => {
     e.preventDefault();
     const w = Number(String(f.weight).replace(',', '.'));
@@ -340,7 +364,9 @@ function ExamForm({ initial, onSave, onCancel }) {
     if (!(w > 0) || w > 10) { setErr('Gewicht muss eine Zahl größer 0 sein, z. B. 1 oder 0,5.'); return; }
     const mp = String(f.maxPoints ?? '').trim() === '' ? null : Number(String(f.maxPoints).replace(',', '.'));
     if (mp != null && !(mp > 0)) { setErr('Die Höchstpunktzahl muss größer 0 sein, oder das Feld bleibt leer.'); return; }
-    onSave({ ...f, title: f.title.trim(), weight: w, maxPoints: mp });
+    const dz = parseDeficit(f.deficit, mp);
+    if (dz === false) { setErr('Die Defizitschwelle muss kleiner als die Höchstpunktzahl sein, z. B. 20 von 40 Punkten oder 50 %.'); return; }
+    onSave({ ...f, title: f.title.trim(), weight: w, maxPoints: mp, deficit: mp ? dz : null });
   };
   return (
     <form onSubmit={submit} className={`${card} p-4 sm:p-5 space-y-3`}>
@@ -360,15 +386,29 @@ function ExamForm({ initial, onSave, onCancel }) {
           <input id="exam-date" type="date" className={input} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value || L.todayISO() })} />
         </div>
         <div>
-          <label className={label} htmlFor="exam-weight">Gewicht (Faktor)</label>
+          <div className={label}><label htmlFor="exam-weight">Gewicht</label><Help label="Was heißt Gewicht?">Wie stark diese Arbeit im Vergleich zu den anderen zählt. 1 ist normal, 2 zählt doppelt, 0,5 halb.</Help></div>
           <input id="exam-weight" inputMode="decimal" className={input} value={String(f.weight).replace('.', ',')} onChange={(e) => setF({ ...f, weight: e.target.value })} />
         </div>
       </div>
-      <div className="sm:max-w-md">
-        <label className={label} htmlFor="exam-max">Höchstpunktzahl (optional)</label>
-        <input id="exam-max" inputMode="decimal" className={input} placeholder="leer = Noten direkt eintragen" value={f.maxPoints == null ? '' : String(f.maxPoints).replace('.', ',')} onChange={(e) => setF({ ...f, maxPoints: e.target.value })} />
-        <p className="text-xs text-slate-500 mt-1">Mit Punktzahl trägst du Punkte ein, die App rechnet die Note mit deinem Notenschlüssel aus (Einstellungen).</p>
+      <div className="grid grid-cols-2 gap-3 sm:max-w-md">
+        <div>
+          <label className={label} htmlFor="exam-max">Höchstpunktzahl</label>
+          <input id="exam-max" inputMode="decimal" className={input} placeholder="optional" value={f.maxPoints == null ? '' : String(f.maxPoints).replace('.', ',')} onChange={(e) => setF({ ...f, maxPoints: e.target.value })} />
+        </div>
+        <div>
+          <div className={label}><label htmlFor="exam-deficit">Defizitschwelle</label><Help label="Was ist die Defizitschwelle?">Ab so vielen Punkten ist die Arbeit noch ausreichend (4-). Darüber verteilt die App die Noten 1 bis 4 gleichmäßig bis zur Höchstpunktzahl, darunter 5 und 6. Du kannst Punkte oder Prozent eintragen, z. B. 20 oder 50 %.</Help></div>
+          <input id="exam-deficit" inputMode="decimal" className={input} placeholder="z. B. 50 %" disabled={!maxOk} value={f.deficit == null ? '' : String(f.deficit).replace('.', ',')} onChange={(e) => setF({ ...f, deficit: e.target.value })} />
+        </div>
       </div>
+      <p className="text-xs text-slate-500 -mt-1 sm:max-w-md">Leer lassen = Noten direkt eintragen. Mit Höchstpunktzahl trägst du Punkte ein. Ohne Defizitschwelle gilt dein Notenschlüssel aus den Einstellungen.</p>
+      {maxOk && preview && (
+        <div className="sm:max-w-md rounded-xl bg-slate-50 p-3">
+          <div className="text-xs font-semibold text-slate-500 mb-1.5">So werden die Punkte zu Noten</div>
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-1 text-sm tabular-nums">
+            {preview.map((st) => <span key={st.g}><b className={gradeTone(st.g)}>{L.fmtGrade(st.g)}</b> <span className="text-slate-500">ab {String(st.min).replace('.', ',')}</span></span>)}
+          </div>
+        </div>
+      )}
       {err && <p className="text-sm text-rose-700 flex items-center gap-1.5"><AlertTriangle size={16} />{err}</p>}
       <div className="flex gap-2 justify-end">
         <button type="button" className={btnGhost} onClick={onCancel}>Abbrechen</button>
@@ -416,7 +456,7 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly }
   const saveExam = (ex) => {
     upd((c) => {
       const i = c.exams.findIndex((x) => x.id === ex.id);
-      if (i >= 0) c.exams[i] = { ...c.exams[i], title: ex.title, type: ex.type, date: ex.date, weight: ex.weight, maxPoints: ex.maxPoints, points: c.exams[i].points || {} };
+      if (i >= 0) c.exams[i] = { ...c.exams[i], title: ex.title, type: ex.type, date: ex.date, weight: ex.weight, maxPoints: ex.maxPoints, deficit: ex.deficit, points: c.exams[i].points || {} };
       else c.exams.push({ ...ex, id: L.uid(), grades: {}, points: {} });
     }, (s) => L.recomputePointExams(s, course.id));
     notify(ex.id ? 'Prüfung aktualisiert' : `${ex.type === 'KA' ? 'Klassenarbeit' : 'LZK'} angelegt`);
@@ -435,7 +475,7 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly }
         </div>
         {!form && !readOnly && <button className={btnPrimary} onClick={() => setForm({ id: null, title: '', type: 'KA', date: L.todayISO(), weight: 1 })}><Plus size={18} />Neue Prüfung</button>}
       </div>
-      {form && <ExamForm initial={form} onSave={saveExam} onCancel={() => setForm(null)} />}
+      {form && <ExamForm initial={form} prefs={state.prefs} onSave={saveExam} onCancel={() => setForm(null)} />}
       {exams.length === 0 && !form ? (
         <EmptyState icon={<BookOpen />} title="Noch keine Prüfung" text="Lege eine Klassenarbeit oder Lernzielkontrolle an und trage die Noten direkt in die Tabelle ein." />
       ) : exams.length > 0 && (
@@ -448,7 +488,7 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly }
                   <th key={ex.id} className="px-2 py-3 text-left font-normal min-w-[150px] w-[180px]">
                     <div className="flex items-center gap-1.5 mb-1">
                       <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold tracking-wide ${ex.type === 'KA' ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'}`}>{ex.type}</span>
-                      <span className="text-xs text-slate-400 tabular-nums">{L.fmtDateShort(ex.date)} · ×{L.fmtNum(ex.weight, ex.weight % 1 ? 1 : 0)}{ex.maxPoints > 0 ? ` · ${String(ex.maxPoints).replace('.', ',')} P.` : ''}</span>
+                      <span className="text-xs text-slate-400 tabular-nums">{L.fmtDateShort(ex.date)} · ×{L.fmtNum(ex.weight, ex.weight % 1 ? 1 : 0)}{ex.maxPoints > 0 ? ` · ${String(ex.maxPoints).replace('.', ',')} P.` : ''}{ex.deficit > 0 ? ` · DS ${String(ex.deficit).replace('.', ',')}` : ''}</span>
                     </div>
                     <div className="font-semibold text-slate-800 leading-snug line-clamp-2">{ex.title}</div>
                     {!readOnly && (
@@ -470,7 +510,7 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly }
                     <td key={ex.id} className="px-2 py-1.5">
                       {ex.maxPoints > 0
                         ? <PointsCell id={`${ex.id}__${p.id}`} disabled={readOnly} max={ex.maxPoints} points={(ex.points || {})[p.id] ?? null} grade={ex.grades[p.id] ?? null}
-                            onCommit={(v) => upd((c) => { const x = c.exams.find((e) => e.id === ex.id); if (!x) return; x.points = x.points || {}; if (v == null) { delete x.points[p.id]; x.grades[p.id] = null; } else { x.points[p.id] = v; x.grades[p.id] = L.gradeFromPoints(v, x.maxPoints, L.getKey(state.prefs)); } })} />
+                            onCommit={(v) => upd((c) => { const x = c.exams.find((e) => e.id === ex.id); if (!x) return; x.points = x.points || {}; if (v == null) { delete x.points[p.id]; x.grades[p.id] = null; } else { x.points[p.id] = v; x.grades[p.id] = L.examGrade(x, v, state.prefs); } })} />
                         : <GradeCell id={`${ex.id}__${p.id}`} disabled={readOnly} value={ex.grades[p.id] ?? null} onCommit={(v) => upd((c) => { const x = c.exams.find((e) => e.id === ex.id); if (x) x.grades[p.id] = v; })} />}
                     </td>
                   ))}
