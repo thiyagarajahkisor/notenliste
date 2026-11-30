@@ -177,8 +177,7 @@ function App() {
             <button className="flex items-center gap-2.5 mr-auto min-w-0 text-left" onClick={goHome}>
               <Logo size={46} />
               <div className="min-w-0">
-                <div className="font-display font-semibold text-slate-900 leading-tight">Notenliste</div>
-                <div className="text-[11px] text-slate-500 leading-tight">Unterricht · Noten · Entwicklung</div>
+                <div className="font-display font-semibold text-lg text-slate-900 leading-tight" data-app-name>Lernkompass</div>
               </div>
             </button>
           )}
@@ -806,7 +805,7 @@ function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefres
           <h2 className="font-display text-lg font-semibold mb-1 flex items-center gap-2"><MonitorDown size={20} className="text-sky-700" />App installieren</h2>
           {isStandalone() ? <p className="text-sm text-emerald-800">Die App ist auf diesem Gerät installiert.</p> : (
             <>
-              {canInstall && <button className={`${btnPrimary} mb-3`} onClick={install}><MonitorDown size={18} />Notenliste installieren</button>}
+              {canInstall && <button className={`${btnPrimary} mb-3`} onClick={install}><MonitorDown size={18} />Lernkompass installieren</button>}
               <ul className="text-sm text-slate-600 space-y-1.5">
                 <li><b>iPad und iPhone (Safari):</b> Teilen-Symbol <Share size={14} className="inline -mt-1" /> antippen, dann „Zum Home-Bildschirm“.</li>
                 <li><b>Mac (Chrome):</b> rechts in der Adressleiste auf das Installieren-Symbol klicken. <b>Safari:</b> Ablage, dann „Zum Dock hinzufügen“.</li>

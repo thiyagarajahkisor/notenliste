@@ -14,12 +14,12 @@ cat > dist/index.html <<H
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Notenliste</title>
+<title>Lernkompass</title>
 <meta name="description" content="Unterricht bewerten, Noten führen, Entwicklung verfolgen">
 <meta name="theme-color" content="#0c4a6e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Notenliste">
+<meta name="apple-mobile-web-app-title" content="Lernkompass">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/favicon.png">

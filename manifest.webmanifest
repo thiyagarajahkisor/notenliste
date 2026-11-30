@@ -1,6 +1,6 @@
 {
-  "name": "Notenliste",
-  "short_name": "Notenliste",
+  "name": "Lernkompass",
+  "short_name": "Lernkompass",
   "description": "Unterricht bewerten, Noten führen, Entwicklung verfolgen",
   "lang": "de",
   "start_url": "./",
