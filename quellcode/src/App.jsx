@@ -872,36 +872,55 @@ function EGView({ state, update, tagsById, openPupil, offer }) {
 
 /* ---------- Einstellungen ---------- */
 
-function GradeKeyEditor({ state, update, notify }) {
-  const key = L.getKey(state.prefs);
-  const [b, setB] = useState(key.bounds.map(String));
+function KeyBounds({ title, hint, bounds, onSave }) {
+  const [b, setB] = useState(bounds.map(String));
   const [err, setErr] = useState('');
-  useEffect(() => setB(L.getKey(state.prefs).bounds.map(String)), [state.prefs]);
-  const save = (bounds, tendency) => {
-    const nums = bounds.map((x) => Number(String(x).replace(',', '.')));
-    if (nums.some((x) => !(x >= 0 && x <= 100)) || nums.some((x, i) => i > 0 && x >= nums[i - 1])) { setErr('Die Prozentwerte müssen von Note 1 bis 5 kleiner werden, z. B. 87, 73, 59, 45, 18.'); return; }
+  useEffect(() => setB(bounds.map(String)), [bounds.join(',')]);
+  const commit = () => {
+    const nums = b.map((x) => Number(String(x).replace(',', '.')));
+    if (nums.some((x) => !(x >= 0 && x <= 100)) || nums.some((x, i) => i > 0 && x >= nums[i - 1])) { setErr('Die Prozentwerte müssen von Note 1 bis 5 kleiner werden.'); return; }
     setErr('');
-    update((s) => { s.prefs.gradeKey = { bounds: nums, tendency }; L.recomputePointExams(s); });
+    if (nums.join(',') !== bounds.join(',')) onSave(nums);
+  };
+  return (
+    <div className="rounded-2xl border border-slate-100 p-3">
+      <div className="font-semibold text-slate-800">{title}</div>
+      <div className="text-xs text-slate-500 mb-2">{hint}</div>
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+        {b.map((v, i) => (
+          <label key={i} className="flex flex-col items-center gap-1 text-xs text-slate-500">
+            <span className="font-semibold text-slate-800 text-sm">Note {i + 1}</span>
+            <span className="flex items-center gap-1">ab<input inputMode="decimal" className={`${input} !w-14 !px-1 text-center`} value={v} aria-label={`${title}: Note ${i + 1} ab Prozent`}
+              onChange={(e) => { const n = [...b]; n[i] = e.target.value; setB(n); }} onBlur={commit} />%</span>
+          </label>
+        ))}
+        <div className="flex flex-col items-center gap-1 text-xs text-slate-500"><span className="font-semibold text-slate-800 text-sm">Note 6</span><span className="min-h-[44px] flex items-center">darunter</span></div>
+      </div>
+      {err && <p className="text-sm text-rose-700 mt-1">{err}</p>}
+    </div>
+  );
+}
+
+function GradeKeyEditor({ state, update, notify }) {
+  const eg = L.getKey(state.prefs);
+  const plain = L.getKey(state.prefs, { subject: 'Physik' });
+  const save = (field, patch) => {
+    update((s) => {
+      if (field === 'gradeKeyPlain') s.prefs.gradeKeyPlain = { bounds: patch.bounds };
+      else s.prefs.gradeKey = { ...L.getKey(s.prefs), ...patch };
+      L.recomputePointExams(s);
+    });
     notify('Notenschlüssel gespeichert');
   };
   return (
     <section className={`${card} p-4 sm:p-5`}>
-      <h2 className="font-display text-lg font-semibold mb-1 flex items-center gap-2"><SlidersHorizontal size={20} className="text-sky-700" />Notenschlüssel für Klassenarbeiten</h2>
-      <p className="text-sm text-slate-600 mb-3">Gilt, wenn du bei einer Klassenarbeit eine Höchstpunktzahl einträgst. Du gibst an, ab wie viel Prozent der Punkte es welche Note gibt.</p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {b.map((v, i) => (
-          <label key={i} className="flex items-center gap-2 rounded-xl border border-slate-100 px-3 py-1.5">
-            <span className="font-semibold whitespace-nowrap w-16">Note {i + 1}</span><span className="text-sm text-slate-500">ab</span>
-            <input inputMode="decimal" className={`${input} !w-16 text-center`} value={v} aria-label={`Note ${i + 1} ab Prozent`}
-              onChange={(e) => { const n = [...b]; n[i] = e.target.value; setB(n); }} onBlur={() => save(b, key.tendency)} />
-            <span className="text-sm text-slate-500">%</span>
-          </label>
-        ))}
-        <div className="flex items-center gap-2 rounded-xl border border-slate-100 px-3 py-1.5 text-sm text-slate-500"><span className="font-semibold text-slate-800 whitespace-nowrap w-16">Note 6</span>darunter</div>
+      <h2 className="font-display text-lg font-semibold mb-1 flex items-center gap-2"><SlidersHorizontal size={20} className="text-sky-700" />Notenschlüssel</h2>
+      <p className="text-sm text-slate-600 mb-3">Gilt, wenn du bei einer Prüfung eine Höchstpunktzahl einträgst. Die App nimmt automatisch den passenden Schlüssel. Startwerte aus euren schulinternen Lehrplänen.</p>
+      <div className="space-y-3">
+        <KeyBounds title="Mathe ab Klasse 7 (E-/G-Kurse)" hint="Fächer mit Fachleistungsdifferenzierung" bounds={eg.bounds} onSave={(nums) => save('gradeKey', { bounds: nums })} />
+        <KeyBounds title="Mathe Klasse 5 und 6, Physik" hint="Fächer ohne Fachleistungsdifferenzierung" bounds={plain.bounds} onSave={(nums) => save('gradeKeyPlain', { bounds: nums })} />
       </div>
-      <label className="mt-3 flex items-center gap-3 min-h-[44px]"><input type="checkbox" className="h-5 w-5 accent-sky-800" checked={key.tendency} onChange={(e) => save(b, e.target.checked)} />Mit Tendenzen: oberes Drittel einer Note gibt „+“, unteres Drittel „-“</label>
-      {err && <p className="text-sm text-rose-700 mt-1">{err}</p>}
-      <p className="text-xs text-slate-500 mt-1">Beispiel bei 40 Punkten: Note 1 ab {Math.ceil(40 * Number(b[0]) / 100)} Punkten, Note 4 ab {Math.ceil(40 * Number(b[3]) / 100)} Punkten.</p>
+      <label className="mt-3 flex items-center gap-3 min-h-[44px]"><input type="checkbox" className="h-5 w-5 accent-sky-800" checked={eg.tendency} onChange={(e) => save('gradeKey', { tendency: e.target.checked })} />Mit Tendenzen: oberes Drittel einer Note gibt „+“, unteres Drittel „-“</label>
     </section>
   );
 }

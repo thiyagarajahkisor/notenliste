@@ -367,7 +367,7 @@ function KeyPreview({ steps, max }) {
   );
 }
 
-function ExamForm({ initial, onSave, onCancel, prefs }) {
+function ExamForm({ initial, onSave, onCancel, prefs, course }) {
   const [f, setF] = useState(initial);
   const [err, setErr] = useState('');
   const maxNum = Number(String(f.maxPoints ?? '').replace(',', '.'));
@@ -375,14 +375,14 @@ function ExamForm({ initial, onSave, onCancel, prefs }) {
   const dz = maxOk ? parseDeficit(f.deficit, maxNum) : null;
   const preview = useMemo(() => {
     if (!maxOk) return null;
-    const key = L.getKey(prefs);
+    const key = L.getKey(prefs, course);
     const half = (v) => Math.ceil(v * 2 - 1e-9) / 2;
     if (dz) return L.deficitSteps(maxNum, dz, key.tendency).map((st) => ({ g: st.g, min: half(st.from) }));
     if (dz === false) return null;
     const out = [];
     for (let pts = maxNum * 2; pts >= 0; pts--) { const g = L.gradeFromPoints(pts / 2, maxNum, key); if (!out.length || out[out.length - 1].g !== g) out.push({ g, min: pts / 2 }); else out[out.length - 1].min = pts / 2; }
     return out;
-  }, [maxOk, maxNum, dz, prefs]);
+  }, [maxOk, maxNum, dz, prefs, course]);
   const submit = (e) => {
     e.preventDefault();
     const w = Number(String(f.weight).replace(',', '.'));
@@ -399,11 +399,11 @@ function ExamForm({ initial, onSave, onCancel, prefs }) {
       <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3">
         <div>
           <label className={label} htmlFor="exam-title">Titel</label>
-          <input id="exam-title" className={input} autoFocus placeholder="z. B. KA 2: Prozentrechnung" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+          <input id="exam-title" className={input} autoFocus placeholder={L.hasKA(course) ? "z. B. KA 2: Prozentrechnung" : "z. B. Test 1: Optik"} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
         </div>
         <div>
           <span className={label}>Typ</span>
-          <Segmented value={f.type} onChange={(k) => setF({ ...f, type: k })} options={[['KA', 'Klassenarbeit'], ['LZK', 'Lernzielkontrolle']]} />
+          {L.hasKA(course) ? <Segmented value={f.type} onChange={(k) => setF({ ...f, type: k })} options={[['KA', 'Klassenarbeit'], ['LZK', 'Lernzielkontrolle']]} /> : <p className="text-sm text-slate-600 min-h-[44px] flex items-center">Test / schriftliche Übung (Physik hat keine Klassenarbeiten)</p>}
         </div>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:max-w-[220px]">
@@ -493,9 +493,9 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly }
           <h1 className="font-display text-2xl font-semibold text-slate-900">Notenbuch</h1>
           <p className="text-slate-500 text-sm">Noten 1 bis 6, auch <span className="font-mono">2+</span> oder <span className="font-mono">2-</span>. Leer heißt nicht mitgeschrieben. Mit Höchstpunktzahl trägst du Punkte ein.</p>
         </div>
-        {!form && !readOnly && <button className={btnPrimary} onClick={() => setForm({ id: null, title: '', type: 'KA', date: L.todayISO(), weight: 1 })}><Plus size={18} />Neue Prüfung</button>}
+        {!form && !readOnly && <button className={btnPrimary} onClick={() => setForm({ id: null, title: '', type: L.hasKA(course) ? 'KA' : 'LZK', date: L.todayISO(), weight: 1 })}><Plus size={18} />Neue Prüfung</button>}
       </div>
-      {form && <ExamForm initial={form} prefs={state.prefs} onSave={saveExam} onCancel={() => setForm(null)} />}
+      {form && <ExamForm initial={form} prefs={state.prefs} course={course} onSave={saveExam} onCancel={() => setForm(null)} />}
       {exams.length === 0 && !form ? (
         <EmptyState icon={<BookOpen />} title="Noch keine Prüfung" text="Lege eine Klassenarbeit oder Lernzielkontrolle an und trage die Noten direkt in die Tabelle ein." />
       ) : exams.length > 0 && (
@@ -530,7 +530,7 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly }
                     <td key={ex.id} className="px-2 py-1.5">
                       {ex.maxPoints > 0
                         ? <PointsCell id={`${ex.id}__${p.id}`} disabled={readOnly} max={ex.maxPoints} points={(ex.points || {})[p.id] ?? null} grade={ex.grades[p.id] ?? null}
-                            onCommit={(v) => upd((c) => { const x = c.exams.find((e) => e.id === ex.id); if (!x) return; x.points = x.points || {}; if (v == null) { delete x.points[p.id]; x.grades[p.id] = null; } else { x.points[p.id] = v; x.grades[p.id] = L.examGrade(x, v, state.prefs); } })} />
+                            onCommit={(v) => upd((c) => { const x = c.exams.find((e) => e.id === ex.id); if (!x) return; x.points = x.points || {}; if (v == null) { delete x.points[p.id]; x.grades[p.id] = null; } else { x.points[p.id] = v; x.grades[p.id] = L.examGrade(x, v, state.prefs, c); } })} />
                         : <GradeCell id={`${ex.id}__${p.id}`} disabled={readOnly} value={ex.grades[p.id] ?? null} onCommit={(v) => upd((c) => { const x = c.exams.find((e) => e.id === ex.id); if (x) x.grades[p.id] = v; })} />}
                     </td>
                   ))}
@@ -578,8 +578,9 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
   const [sort, setSort] = useState('name');
   const rows = useRows(course, pupils, tagsById);
   const upd = useCourseUpdate(update, course);
-  const settings = course.settings || L.defaultSettings();
-  const setS = (k, v) => upd((c) => { c.settings = { ...(c.settings || L.defaultSettings()), [k]: v }; });
+  const settings = course.settings || L.defaultSettings(course.subject);
+  const setS = (k, v) => upd((c) => { c.settings = { ...(c.settings || L.defaultSettings(c.subject)), [k]: v }; });
+  const withKA = L.hasKA(course);
   const sorted = [...rows].sort((a, b) => (sort === 'name' ? a.pupil.name.localeCompare(b.pupil.name, 'de') : (a.r.total ?? 99) - (b.r.total ?? 99)));
   const kippCount = rows.filter((x) => x.r.kipp).length;
   const withTotal = rows.filter((x) => x.r.total != null);
@@ -599,10 +600,10 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
       </div>
       <section className={`${card} p-4 sm:p-5`}>
         <div className="flex flex-wrap gap-x-8 gap-y-4">
-          <ShareSlider id="ka-share" title="Gesamtnote" help="Wie viel die Klassenarbeiten an der Gesamtnote ausmachen. Der Rest ist die SoMi-Note." left="Schriftlich" right="SoMi" value={settings.kaShare} disabled={readOnly} onChange={(v) => setS('kaShare', v)} />
+          {withKA && <ShareSlider id="ka-share" title="Gesamtnote" help="Wie viel die Klassenarbeiten an der Gesamtnote ausmachen. Der Rest ist die SoMi-Note." left="Schriftlich" right="SoMi" value={settings.kaShare} disabled={readOnly} onChange={(v) => setS('kaShare', v)} />}
           <ShareSlider id="lzk-share" title="SoMi-Note" help="Wie viel die Lernzielkontrollen an der SoMi-Note ausmachen. Der Rest kommt aus deinen Stundenbewertungen." left="LZK" right="Stunden" value={settings.lzkShare} disabled={readOnly} onChange={(v) => setS('lzkShare', v)} />
         </div>
-        <p className="mt-3 text-xs text-slate-500 leading-relaxed">Gesamt = {settings.kaShare} % KA-Schnitt + {100 - settings.kaShare} % SoMi. SoMi = {settings.lzkShare} % LZK-Schnitt + {100 - settings.lzkShare} % Stundenschnitt. Fehlt ein Teil, zählt der andere voll. Zeugnis-Vorschlag: bis x,49 abrunden, ab x,50 aufrunden.</p>
+        <p className="mt-3 text-xs text-slate-500 leading-relaxed">{withKA ? <>Gesamt = {settings.kaShare} % KA-Schnitt + {100 - settings.kaShare} % SoMi.</> : <>Physik hat keine Klassenarbeiten: Gesamt = SoMi.</>} SoMi = {settings.lzkShare} % LZK-Schnitt + {100 - settings.lzkShare} % Stundenschnitt. Fehlt ein Teil, zählt der andere voll. Zeugnis-Vorschlag: bis x,49 abrunden, ab x,50 aufrunden. Laut Lehrplan zählt am Ende die Gesamtentwicklung, nicht nur der Rechenwert. Der Vorschlag ist deine Orientierung.</p>
       </section>
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className={`${card} p-4`}><div className={label}>Kursschnitt</div><div className={`font-display text-3xl font-semibold tabular-nums ${gradeTone(classAvg)}`}>{L.fmtNum(classAvg)}</div></div>
@@ -625,7 +626,7 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
             <tr className="text-left text-xs uppercase tracking-wider text-slate-500 border-b border-slate-100">
               <th className="px-4 py-3 font-semibold"><button className="inline-flex items-center gap-1 min-h-[32px] uppercase tracking-wider font-semibold" onClick={() => setSort(sort === 'name' ? 'total' : 'name')}>Schüler <span className="normal-case tracking-normal font-normal text-sky-700">({sort === 'name' ? 'A–Z' : 'nach Note'})</span></button></th>
               <th className="px-3 py-3 font-semibold text-right">SoMi<Help label="Was heißt SoMi?">Sonstige Mitarbeit: aus deinen Stundenbewertungen (++ bis --) und den Lernzielkontrollen. Wie stark die LZK zählen, stellst du oben ein.</Help></th>
-              <th className="px-3 py-3 font-semibold text-right">Schriftl.<Help label="Was heißt Schriftl.?">Schnitt der Klassenarbeiten, gewichtet mit dem Faktor der Arbeit.</Help></th>
+              {withKA && <th className="px-3 py-3 font-semibold text-right">Schriftl.<Help label="Was heißt Schriftl.?">Schnitt der Klassenarbeiten, gewichtet mit dem Faktor der Arbeit.</Help></th>}
               <th className="px-3 py-3 font-semibold text-right">Gesamt<Help label="Was heißt Gesamt?">Schriftlich und SoMi zusammen, im Verhältnis, das du oben einstellst. Fehlt ein Teil, zählt der andere allein.</Help></th>
               <th className="px-3 py-3 font-semibold text-center">Zeugnis<Help label="Was heißt Zeugnis?">Vorschlag für die Zeugnisnote: der Gesamtschnitt, ab x,50 aufgerundet. Festgelegt wird sie beim Festschreiben.</Help></th>
               <th className="px-3 py-3 font-semibold text-center">Tendenz<Help label="Was heißt Tendenz?">Vergleicht die erste mit der zweiten Hälfte der Stundenbewertungen. Pfeil nach oben heißt: wird besser.</Help></th>
@@ -643,7 +644,7 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
                   <div className="text-[11px] text-slate-400 tabular-nums">{r.lessonCount} Std. Ø {L.fmtNum(r.lessonAvg)} · LZK Ø {L.fmtNum(r.lzkAvg)}{r.missing ? ` · ${r.missing}× gefehlt` : ''}</div>
                 </td>
                 <td className={`px-3 py-2.5 text-right tabular-nums ${gradeTone(r.somi)}`}>{L.fmtNum(r.somi)}</td>
-                <td className={`px-3 py-2.5 text-right tabular-nums ${gradeTone(r.kaAvg)}`}>{L.fmtNum(r.kaAvg)}</td>
+                {withKA && <td className={`px-3 py-2.5 text-right tabular-nums ${gradeTone(r.kaAvg)}`}>{L.fmtNum(r.kaAvg)}</td>}
                 <td className={`px-3 py-2.5 text-right tabular-nums font-bold text-base ${gradeTone(r.total)}`}>{L.fmtNum(r.total)}</td>
                 <td className="px-3 py-2.5 text-center">{r.report != null ? <span className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 font-display font-bold text-lg ${r.kipp ? 'border-amber-300 bg-white text-amber-800' : 'border-slate-200 bg-white text-slate-800'}`}>{r.report}</span> : <span className="text-slate-300">–</span>}</td>
                 <td className="px-3 py-2.5 text-center"><TrendIcon trend={r.trend} /></td>
@@ -919,7 +920,7 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
 
       <Modal open={editing} onClose={() => setEditing(false)} title="Kursdaten ändern">
         {editing && <CourseForm initial={{ id: course.id, name: course.name, subject: course.subject, grade: course.grade, schoolYear: course.schoolYear, schedule: course.schedule || [] }} state={state}
-          onCancel={() => setEditing(false)} onSave={(f) => { upd((c) => { c.name = f.name; c.subject = f.subject; c.grade = f.grade; c.schoolYear = f.schoolYear; c.schedule = f.schedule || []; }); setEditing(false); notify('Kursdaten gespeichert'); }} />}
+          onCancel={() => setEditing(false)} onSave={(f) => { upd((c) => { L.editCourse(c, f); }, (s) => L.recomputePointExams(s, course.id)); setEditing(false); notify('Kursdaten gespeichert'); }} />}
       </Modal>
       {finalize && <FinalizeModal half={finalize} course={course} pupils={pupils} tagsById={tagsById} state={state} onClose={() => setFinalize(null)}
         onConfirm={(finals, withKA, archiveAfter) => {
@@ -972,7 +973,7 @@ export function CourseMenu({ state, update, notify, course, tagsById, start = 'm
       {step === 'edit' && (
         <CourseForm state={state} initial={{ id: course.id, name: course.name, subject: course.subject, grade: course.grade, schoolYear: course.schoolYear, schedule: course.schedule || [] }}
           onCancel={() => (start === 'menu' ? setStep('menu') : onClose())}
-          onSave={(f) => { update((s) => { const c = s.courses.find((x) => x.id === course.id); if (c) { c.name = f.name; c.subject = f.subject; c.grade = f.grade; c.schoolYear = f.schoolYear; c.schedule = f.schedule || []; } }); notify('Kursdaten gespeichert'); onClose(); }} />
+          onSave={(f) => { update((s) => { const c = s.courses.find((x) => x.id === course.id); if (c) { L.editCourse(c, f); L.recomputePointExams(s, c.id); } }); notify('Kursdaten gespeichert'); onClose(); }} />
       )}
       {step === 'archive' && (
         <div className="space-y-4">

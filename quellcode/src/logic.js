@@ -78,12 +78,24 @@ export const subjectKey = (s) => {
   return k;
 };
 
-export const defaultSettings = () => ({ kaShare: 50, lzkShare: 30 });
+// Startwerte nach den schulinternen Lehrplänen (Sek I):
+// Mathematik: SoMi zählt 40 % neben den Klassenarbeiten (60 %). LZK gehören zur SoMi.
+// Physik: keine Klassenarbeiten, Gesamt = SoMi; Tests 15–20 % (Startwert 20 %), Rest Mitarbeit.
+export const subjectKind = (subject) => { const t = String(subject || '').trim().toLowerCase(); return t.startsWith('mathe') ? 'M' : t.startsWith('phys') ? 'P' : ''; };
+export const hasKA = (course) => !course || subjectKind(course.subject) !== 'P';
+export const defaultSettings = (subject) => (subjectKind(subject) === 'P' ? { kaShare: 0, lzkShare: 20 } : subjectKind(subject) === 'M' ? { kaShare: 60, lzkShare: 30 } : { kaShare: 50, lzkShare: 30 });
 export const defaultPrefs = () => ({ egLower: 3.0, egUpper: 3.6, eg7double: true, egSubject: 'Mathematik', gradeKey: defaultKey() });
 
 // Notenschlüssel für Klassenarbeiten: ab wie viel Prozent der Punkte gibt es Note 1 bis 5 (darunter 6)
+// Zwei Schlüssel laut Lehrplan: mit E/G-Differenzierung (Mathe ab Klasse 7) und ohne (Mathe 5–6, Physik, andere)
 export const defaultKey = () => ({ bounds: [87, 73, 59, 45, 18], tendency: true });
-export const getKey = (prefs) => ({ ...defaultKey(), ...((prefs && prefs.gradeKey) || {}) });
+export const plainKey = () => ({ bounds: [85, 70, 55, 40, 20] });
+export const usesEGKey = (course) => !course || (subjectKind(course.subject) === 'M' && Number(course.grade) >= 7);
+export const getKey = (prefs, course) => {
+  const main = { ...defaultKey(), ...((prefs && prefs.gradeKey) || {}) };
+  if (usesEGKey(course)) return main;
+  return { ...plainKey(), ...((prefs && prefs.gradeKeyPlain) || {}), tendency: main.tendency };
+};
 export function gradeFromPoints(points, max, key) {
   if (points == null || !(max > 0)) return null;
   const k = key || defaultKey();
@@ -125,9 +137,9 @@ export function gradeFromDeficit(points, max, D, tendency) {
   for (const st of steps) if (points >= st.from - 1e-9) return st.g;
   return 6;
 }
-export function examGrade(x, points, prefs) {
+export function examGrade(x, points, prefs, course) {
   if (points == null) return null;
-  const key = getKey(prefs);
+  const key = getKey(prefs, course);
   if (x.deficit > 0 && x.deficit < x.maxPoints) return gradeFromDeficit(points, x.maxPoints, x.deficit, key.tendency);
   return gradeFromPoints(points, x.maxPoints, key);
 }
@@ -136,7 +148,7 @@ export function examGrade(x, points, prefs) {
 export function recomputePointExams(state, onlyCourseId) {
   state.courses.filter((c) => (onlyCourseId ? c.id === onlyCourseId : !c.archived)).forEach((c) => c.exams.forEach((x) => {
     if (!(x.maxPoints > 0) || !x.points) return;
-    Object.entries(x.points).forEach(([pid, pts]) => { x.grades[pid] = examGrade(x, pts, state.prefs); });
+    Object.entries(x.points).forEach(([pid, pts]) => { x.grades[pid] = examGrade(x, pts, state.prefs, c); });
   }));
 }
 
@@ -173,10 +185,17 @@ export function newDraft(studentIds) {
   return { id: null, date: todayISO(), topic: '', entries };
 }
 
+// Kursdaten ändern; unveränderte Startwerte folgen dem neuen Fach
+export function editCourse(c, f) {
+  const old = defaultSettings(c.subject);
+  const untouched = !c.settings || (c.settings.kaShare === old.kaShare && c.settings.lzkShare === old.lzkShare);
+  c.name = f.name; c.subject = f.subject; c.grade = f.grade; c.schoolYear = f.schoolYear; c.schedule = f.schedule || [];
+  if (untouched) c.settings = defaultSettings(c.subject);
+}
 export function newCourse({ name, subject, grade, schoolYear, studentIds = [], schedule = [] }) {
   return {
     id: 'k' + uid(), name, subject, grade: Number(grade) || null, schoolYear: schoolYear || currentSchoolYear(), schedule,
-    archived: false, archivedAt: null, studentIds, settings: defaultSettings(), lessons: [], exams: [], draft: null,
+    archived: false, archivedAt: null, studentIds, settings: defaultSettings(subject), lessons: [], exams: [], draft: null,
     finalized: {}, createdAt: todayISO(),
   };
 }
@@ -302,7 +321,7 @@ export function normalize(s) {
     pupils: s.pupils || [],
     tags: Array.isArray(s.tags) ? s.tags : defaultTags(),
     tagsSeed: s.tagsSeed || 1,
-    courses: (s.courses || []).map((c) => ({ finalized: {}, draft: null, settings: defaultSettings(), lessons: [], exams: [], studentIds: [], ...c })),
+    courses: (s.courses || []).map((c) => ({ finalized: {}, draft: null, settings: defaultSettings(c.subject), lessons: [], exams: [], studentIds: [], ...c })),
     history: s.history || {},
     prefs: { ...defaultPrefs(), ...(s.prefs || {}) },
   };
@@ -312,6 +331,14 @@ export function normalize(s) {
     defaultTags().forEach((t) => { if (NEW_IN_SEED_2.includes(t.id) && !have.has(t.id) && !labels.has(t.label.toLowerCase())) out.tags.push(t); });
     out.tagsSeed = TAGS_SEED;
   }
+  // Einmalig: unveränderte alte Startwerte (50/30) auf die Lehrplan-Werte umstellen, Punkte-Noten neu rechnen
+  if (!(s.prefs && s.prefs.lehrplan)) {
+    out.courses.forEach((c) => {
+      if (c.settings && c.settings.kaShare === 50 && c.settings.lzkShare === 30) c.settings = defaultSettings(c.subject);
+    });
+    recomputePointExams(out);
+  }
+  out.prefs.lehrplan = 1;
   return out;
 }
 
@@ -380,7 +407,7 @@ export const isKipp = (v) => {
 };
 
 export function computeStudent(pid, course, tagsById) {
-  const settings = course.settings || defaultSettings();
+  const settings = course.settings || defaultSettings(course.subject);
   const sorted = [...course.lessons].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const lessonVals = [];
   let missing = 0;
