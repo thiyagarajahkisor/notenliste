@@ -87,13 +87,19 @@ export const defaultSettings = (subject) => (subjectKind(subject) === 'P' ? { ka
 export const defaultPrefs = () => ({ egLower: 3.0, egUpper: 3.6, eg7double: true, egSubject: 'Mathematik', gradeKey: defaultKey() });
 
 // Notenschlüssel für Klassenarbeiten: ab wie viel Prozent der Punkte gibt es Note 1 bis 5 (darunter 6)
-// Zwei Schlüssel laut Lehrplan: mit E/G-Differenzierung (Mathe ab Klasse 7) und ohne (Mathe 5–6, Physik, andere)
+// Zwei Schlüssel laut Lehrplan: mit E/G-Differenzierung (Mathe ab 7.2: erst binnendifferenziert, ab 8 äußere Differenzierung)
+// und ohne (Mathe 5 bis 7.1, Physik, andere). Bei Klasse 7 entscheidet das Datum der Prüfung.
 export const defaultKey = () => ({ bounds: [87, 73, 59, 45, 18], tendency: true });
 export const plainKey = () => ({ bounds: [85, 70, 55, 40, 20] });
-export const usesEGKey = (course) => !course || (subjectKind(course.subject) === 'M' && Number(course.grade) >= 7);
-export const getKey = (prefs, course) => {
+export const usesEGKey = (course, date) => {
+  if (!course) return true;
+  if (subjectKind(course.subject) !== 'M') return false;
+  const g = Number(course.grade);
+  return g >= 8 || (g === 7 && (!date || halfOfDate(date) === 2));
+};
+export const getKey = (prefs, course, date) => {
   const main = { ...defaultKey(), ...((prefs && prefs.gradeKey) || {}) };
-  if (usesEGKey(course)) return main;
+  if (usesEGKey(course, date)) return main;
   return { ...plainKey(), ...((prefs && prefs.gradeKeyPlain) || {}), tendency: main.tendency };
 };
 export function gradeFromPoints(points, max, key) {
@@ -139,7 +145,7 @@ export function gradeFromDeficit(points, max, D, tendency) {
 }
 export function examGrade(x, points, prefs, course) {
   if (points == null) return null;
-  const key = getKey(prefs, course);
+  const key = getKey(prefs, course, x.date);
   if (x.deficit > 0 && x.deficit < x.maxPoints) return gradeFromDeficit(points, x.maxPoints, x.deficit, key.tendency);
   return gradeFromPoints(points, x.maxPoints, key);
 }

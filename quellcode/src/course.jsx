@@ -375,14 +375,14 @@ function ExamForm({ initial, onSave, onCancel, prefs, course }) {
   const dz = maxOk ? parseDeficit(f.deficit, maxNum) : null;
   const preview = useMemo(() => {
     if (!maxOk) return null;
-    const key = L.getKey(prefs, course);
+    const key = L.getKey(prefs, course, f.date);
     const half = (v) => Math.ceil(v * 2 - 1e-9) / 2;
     if (dz) return L.deficitSteps(maxNum, dz, key.tendency).map((st) => ({ g: st.g, min: half(st.from) }));
     if (dz === false) return null;
     const out = [];
     for (let pts = maxNum * 2; pts >= 0; pts--) { const g = L.gradeFromPoints(pts / 2, maxNum, key); if (!out.length || out[out.length - 1].g !== g) out.push({ g, min: pts / 2 }); else out[out.length - 1].min = pts / 2; }
     return out;
-  }, [maxOk, maxNum, dz, prefs, course]);
+  }, [maxOk, maxNum, dz, prefs, course, f.date]);
   const submit = (e) => {
     e.preventDefault();
     const w = Number(String(f.weight).replace(',', '.'));

@@ -917,8 +917,8 @@ function GradeKeyEditor({ state, update, notify }) {
       <h2 className="font-display text-lg font-semibold mb-1 flex items-center gap-2"><SlidersHorizontal size={20} className="text-sky-700" />Notenschlüssel</h2>
       <p className="text-sm text-slate-600 mb-3">Gilt, wenn du bei einer Prüfung eine Höchstpunktzahl einträgst. Die App nimmt automatisch den passenden Schlüssel. Startwerte aus euren schulinternen Lehrplänen.</p>
       <div className="space-y-3">
-        <KeyBounds title="Mathe ab Klasse 7 (E-/G-Kurse)" hint="Fächer mit Fachleistungsdifferenzierung" bounds={eg.bounds} onSave={(nums) => save('gradeKey', { bounds: nums })} />
-        <KeyBounds title="Mathe Klasse 5 und 6, Physik" hint="Fächer ohne Fachleistungsdifferenzierung" bounds={plain.bounds} onSave={(nums) => save('gradeKeyPlain', { bounds: nums })} />
+        <KeyBounds title="Mathe ab Klasse 7, 2. Halbjahr (E/G)" hint="Mit Fachleistungsdifferenzierung: ab 7.2 binnendifferenziert, ab 8 E- und G-Kurse" bounds={eg.bounds} onSave={(nums) => save('gradeKey', { bounds: nums })} />
+        <KeyBounds title="Mathe Klasse 5 bis 7.1, Physik" hint="Ohne Fachleistungsdifferenzierung" bounds={plain.bounds} onSave={(nums) => save('gradeKeyPlain', { bounds: nums })} />
       </div>
       <label className="mt-3 flex items-center gap-3 min-h-[44px]"><input type="checkbox" className="h-5 w-5 accent-sky-800" checked={eg.tendency} onChange={(e) => save('gradeKey', { tendency: e.target.checked })} />Mit Tendenzen: oberes Drittel einer Note gibt „+“, unteres Drittel „-“</label>
     </section>
