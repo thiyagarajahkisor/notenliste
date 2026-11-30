@@ -6,7 +6,7 @@ import {
 import * as L from './logic.js';
 import {
   LESSON_STYLE, LESSON_BTN_ACTIVE, CHIP, gradeTone, btn, btnPrimary, btnGhost, btnDanger, input, card, label,
-  Modal, ConfirmButton, ActionButton, TrendIcon, TagPill, EmptyState, Segmented,
+  Modal, ConfirmButton, ActionButton, Help, TrendIcon, TagPill, EmptyState, Segmented,
 } from './ui.jsx';
 
 const useCourseUpdate = (update, course) => (fn, after) => update((s) => { const c = s.courses.find((x) => x.id === course.id); if (c) fn(c, s); if (after) after(s); });
@@ -405,10 +405,10 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly }
 
 /* ---------- Notenschluss ---------- */
 
-function ShareSlider({ id, title, left, right, value, onChange, disabled }) {
+function ShareSlider({ id, title, left, right, value, onChange, disabled, help }) {
   return (
     <div className="flex-1 min-w-[240px]">
-      <label htmlFor={id} className={label}>{title}</label>
+      <div className={label}><label htmlFor={id}>{title}</label>{help && <Help label={`Was heißt ${title}?`}>{help}</Help>}</div>
       <div className="flex items-center justify-between text-sm mb-1">
         <span className="font-semibold text-sky-900 tabular-nums">{left} {value} %</span>
         <span className="font-semibold text-slate-600 tabular-nums">{100 - value} % {right}</span>
@@ -450,14 +450,14 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
       </div>
       <section className={`${card} p-4 sm:p-5`}>
         <div className="flex flex-wrap gap-x-8 gap-y-4">
-          <ShareSlider id="ka-share" title="Gesamtnote" left="Schriftlich" right="SoMi" value={settings.kaShare} disabled={readOnly} onChange={(v) => setS('kaShare', v)} />
-          <ShareSlider id="lzk-share" title="SoMi-Note" left="LZK" right="Stunden" value={settings.lzkShare} disabled={readOnly} onChange={(v) => setS('lzkShare', v)} />
+          <ShareSlider id="ka-share" title="Gesamtnote" help="Wie viel die Klassenarbeiten an der Gesamtnote ausmachen. Der Rest ist die SoMi-Note." left="Schriftlich" right="SoMi" value={settings.kaShare} disabled={readOnly} onChange={(v) => setS('kaShare', v)} />
+          <ShareSlider id="lzk-share" title="SoMi-Note" help="Wie viel die Lernzielkontrollen an der SoMi-Note ausmachen. Der Rest kommt aus deinen Stundenbewertungen." left="LZK" right="Stunden" value={settings.lzkShare} disabled={readOnly} onChange={(v) => setS('lzkShare', v)} />
         </div>
         <p className="mt-3 text-xs text-slate-500 leading-relaxed">Gesamt = {settings.kaShare} % KA-Schnitt + {100 - settings.kaShare} % SoMi. SoMi = {settings.lzkShare} % LZK-Schnitt + {100 - settings.lzkShare} % Stundenschnitt. Fehlt ein Teil, zählt der andere voll. Zeugnis-Vorschlag: bis x,49 abrunden, ab x,50 aufrunden.</p>
       </section>
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className={`${card} p-4`}><div className={label}>Kursschnitt</div><div className={`font-display text-3xl font-semibold tabular-nums ${gradeTone(classAvg)}`}>{L.fmtNum(classAvg)}</div></div>
-        <div className={`${card} p-4`}><div className={label}>Kipp-Kandidaten</div><div className="font-display text-3xl font-semibold tabular-nums text-amber-700">{kippCount}</div></div>
+        <div className={`${card} p-4`}><div className={label}>Kipp-Kandidaten<Help label="Was ist ein Kipp-Kandidat?">Der Gesamtschnitt liegt zwischen x,40 und x,60, also nah an der Grenze zwischen zwei Noten. Hier entscheidest du mit Blick auf die Tendenz.</Help></div><div className="font-display text-3xl font-semibold tabular-nums text-amber-700">{kippCount}</div></div>
         <div className={`${card} p-4 col-span-2`}>
           <div className={label}>Verteilung Zeugnis-Vorschlag</div>
           <div className="flex items-end gap-2 h-[52px]">
@@ -475,11 +475,11 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
           <thead>
             <tr className="text-left text-xs uppercase tracking-wider text-slate-500 border-b border-slate-100">
               <th className="px-4 py-3 font-semibold"><button className="inline-flex items-center gap-1 min-h-[32px] uppercase tracking-wider font-semibold" onClick={() => setSort(sort === 'name' ? 'total' : 'name')}>Schüler <span className="normal-case tracking-normal font-normal text-sky-700">({sort === 'name' ? 'A–Z' : 'nach Note'})</span></button></th>
-              <th className="px-3 py-3 font-semibold text-right">SoMi</th>
-              <th className="px-3 py-3 font-semibold text-right">Schriftl.</th>
-              <th className="px-3 py-3 font-semibold text-right">Gesamt</th>
-              <th className="px-3 py-3 font-semibold text-center">Zeugnis</th>
-              <th className="px-3 py-3 font-semibold text-center">Tendenz</th>
+              <th className="px-3 py-3 font-semibold text-right">SoMi<Help label="Was heißt SoMi?">Sonstige Mitarbeit: aus deinen Stundenbewertungen (++ bis --) und den Lernzielkontrollen. Wie stark die LZK zählen, stellst du oben ein.</Help></th>
+              <th className="px-3 py-3 font-semibold text-right">Schriftl.<Help label="Was heißt Schriftl.?">Schnitt der Klassenarbeiten, gewichtet mit dem Faktor der Arbeit.</Help></th>
+              <th className="px-3 py-3 font-semibold text-right">Gesamt<Help label="Was heißt Gesamt?">Schriftlich und SoMi zusammen, im Verhältnis, das du oben einstellst. Fehlt ein Teil, zählt der andere allein.</Help></th>
+              <th className="px-3 py-3 font-semibold text-center">Zeugnis<Help label="Was heißt Zeugnis?">Vorschlag für die Zeugnisnote: der Gesamtschnitt, ab x,50 aufgerundet. Festgelegt wird sie beim Festschreiben.</Help></th>
+              <th className="px-3 py-3 font-semibold text-center">Tendenz<Help label="Was heißt Tendenz?">Vergleicht die erste mit der zweiten Hälfte der Stundenbewertungen. Pfeil nach oben heißt: wird besser.</Help></th>
               <th className="px-3 py-3 font-semibold">Bausteine</th>
             </tr>
           </thead>
@@ -579,6 +579,28 @@ function StudentDetail({ pid, onClose, rows, course, tagsById, openPupil }) {
 
 /* ---------- Kurs-Verwaltung: Stammdaten, Schüler, Halbjahr, Archiv ---------- */
 
+function ScheduleEditor({ value, onChange }) {
+  const set = (i, patch) => onChange(value.map((e, j) => (j === i ? { ...e, ...patch } : e)));
+  return (
+    <div className="rounded-2xl bg-slate-50 p-3">
+      <div className="text-sm font-semibold text-slate-700">Stundenplan (optional)</div>
+      <p className="text-xs text-slate-500 mb-2">Dann zeigt die Startseite unter „Heute“, welcher Kurs gerade dran ist.</p>
+      <div className="space-y-2">
+        {value.map((e, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <select aria-label="Wochentag" className={`${input} !w-auto`} value={e.day} onChange={(ev) => set(i, { day: Number(ev.target.value) })}>
+              {[1, 2, 3, 4, 5].map((d) => <option key={d} value={d}>{L.WEEKDAYS_LONG[d]}</option>)}
+            </select>
+            <input aria-label="Beginn" type="time" className={`${input} !w-auto`} value={e.time} onChange={(ev) => set(i, { time: ev.target.value || '08:00' })} />
+            <button type="button" className="h-11 w-11 rounded-lg flex items-center justify-center text-slate-400 hover:bg-rose-50 hover:text-rose-600" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label="Stunde entfernen"><X size={18} /></button>
+          </div>
+        ))}
+      </div>
+      <button type="button" className={`${btnGhost} mt-2 !text-sm`} onClick={() => { const last = value[value.length - 1]; onChange([...value, { day: last ? Math.min(5, last.day + 1) : 1, time: last ? last.time : '08:00' }]); }}><Plus size={16} />Stunde hinzufügen</button>
+    </div>
+  );
+}
+
 export function CourseForm({ initial, state, onSave, onCancel, isNew }) {
   const [f, setF] = useState(initial);
   const [fromCourse, setFromCourse] = useState('');
@@ -605,6 +627,7 @@ export function CourseForm({ initial, state, onSave, onCancel, isNew }) {
             {[-3, -2, -1, 0, 1].map((d) => L.shiftSchoolYear(L.currentSchoolYear(), d)).map((y) => <option key={y} value={y}>{y}</option>)}
           </select></div>
       </div>
+      <ScheduleEditor value={f.schedule || []} onChange={(schedule) => setF({ ...f, schedule })} />
       {isNew && (
         <div className="rounded-2xl bg-slate-50 p-3 space-y-3">
           <div className="text-sm font-semibold text-slate-700">Schüler (optional, auch später möglich)</div>
@@ -746,8 +769,8 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
       </div>
 
       <Modal open={editing} onClose={() => setEditing(false)} title="Kursdaten ändern">
-        {editing && <CourseForm initial={{ id: course.id, name: course.name, subject: course.subject, grade: course.grade, schoolYear: course.schoolYear }} state={state}
-          onCancel={() => setEditing(false)} onSave={(f) => { upd((c) => { c.name = f.name; c.subject = f.subject; c.grade = f.grade; c.schoolYear = f.schoolYear; }); setEditing(false); notify('Kursdaten gespeichert'); }} />}
+        {editing && <CourseForm initial={{ id: course.id, name: course.name, subject: course.subject, grade: course.grade, schoolYear: course.schoolYear, schedule: course.schedule || [] }} state={state}
+          onCancel={() => setEditing(false)} onSave={(f) => { upd((c) => { c.name = f.name; c.subject = f.subject; c.grade = f.grade; c.schoolYear = f.schoolYear; c.schedule = f.schedule || []; }); setEditing(false); notify('Kursdaten gespeichert'); }} />}
       </Modal>
       {finalize && <FinalizeModal half={finalize} course={course} pupils={pupils} tagsById={tagsById} state={state} onClose={() => setFinalize(null)}
         onConfirm={(finals, withKA, archiveAfter) => {
@@ -790,11 +813,17 @@ export function CourseMenu({ state, update, notify, course, tagsById, start = 'm
       {step === 'menu' && (
         <div className="space-y-2">
           {onOpen && <Option icon={<FolderOpen size={20} />} title="Kurs öffnen" text="Stunden bewerten und Noten ansehen" onClick={() => { onClose(); onOpen(); }} />}
+          {!course.archived && <Option icon={<Pencil size={20} />} title="Name und Stundenplan ändern" text="Kursdaten bearbeiten, Unterrichtszeiten eintragen" onClick={() => setStep('edit')} />}
           {!course.archived
             ? <Option icon={<Archive size={20} />} title="Ins Archiv legen" text="Für das Schuljahresende. Alle Noten bleiben in den Schülerakten." onClick={() => (needsYearEnd(course) ? setStep('finalize') : setStep('archive'))} />
             : <Option icon={<ArchiveRestore size={20} />} title="Aus dem Archiv holen" text="Der Kurs steht wieder auf der Startseite." onClick={() => { update((s) => L.restoreCourse(s, course.id)); notify(`${title} ist wieder auf der Startseite`); onClose(); }} />}
           <Option danger icon={<Trash2 size={20} />} title="Kurs löschen" text="Entfernt den Kurs mit allen Noten für immer." onClick={() => setStep('delete')} />
         </div>
+      )}
+      {step === 'edit' && (
+        <CourseForm state={state} initial={{ id: course.id, name: course.name, subject: course.subject, grade: course.grade, schoolYear: course.schoolYear, schedule: course.schedule || [] }}
+          onCancel={() => (start === 'menu' ? setStep('menu') : onClose())}
+          onSave={(f) => { update((s) => { const c = s.courses.find((x) => x.id === course.id); if (c) { c.name = f.name; c.subject = f.subject; c.grade = f.grade; c.schoolYear = f.schoolYear; c.schedule = f.schedule || []; } }); notify('Kursdaten gespeichert'); onClose(); }} />
       )}
       {step === 'archive' && (
         <div className="space-y-4">

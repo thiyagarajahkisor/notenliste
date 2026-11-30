@@ -3,12 +3,12 @@ import { createRoot } from 'react-dom/client';
 import {
   ClipboardCheck, BookOpen, BarChart3, Settings, Plus, Trash2, Pencil, Check, X, ChevronLeft, ChevronDown, Download, Upload,
   RotateCcw, Copy, AlertTriangle, ShieldCheck, FileJson, RefreshCw, Cloud, CloudOff, HardDrive, Archive, GraduationCap,
-  Search, FolderOpen, Layers, Smartphone, Loader2, FileSpreadsheet, SlidersHorizontal, LogIn, LogOut, MonitorDown, Share, MoreHorizontal,
+  Search, FolderOpen, Layers, Smartphone, Loader2, FileSpreadsheet, SlidersHorizontal, LogIn, LogOut, MonitorDown, Share, MoreHorizontal, CalendarClock,
 } from 'lucide-react';
 import * as L from './logic.js';
 import { createSync } from './sync.js';
 import * as D from './drive.js';
-import { CHIP, gradeTone, btn, btnPrimary, btnGhost, input, card, label, Logo, Modal, ConfirmButton, ActionButton, TrendIcon, EmptyState, Segmented } from './ui.jsx';
+import { CHIP, gradeTone, btn, btnPrimary, btnGhost, input, card, label, Logo, Modal, ConfirmButton, ActionButton, Help, TrendIcon, EmptyState, Segmented } from './ui.jsx';
 import { LessonTab, GradebookTab, DashboardTab, CourseAdminTab, CourseForm, CourseMenu, addNamesToCourse } from './course.jsx';
 
 /* ---------- Plattform-Helfer ---------- */
@@ -323,6 +323,8 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
         <button className={btnPrimary} onClick={() => setCreating(true)}><Plus size={18} />Neuer Kurs</button>
       </div>
 
+      <TodayCard state={state} openCourse={openCourse} onPlan={(id) => setMenuId(id)} allSubjects={allSubjects} />
+
       {sync.mode === 'signedout' && (
         <div className="rounded-2xl bg-white border border-sky-200 px-4 py-3 text-sm text-slate-700 flex flex-wrap items-center gap-3">
           <Cloud size={20} className="text-sky-700" />
@@ -351,7 +353,7 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
         </div>
       )}
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        {active.map((c) => <CourseCard key={c.id} c={c} tagsById={tagsById} color={subjectColor(c.subject, allSubjects)} onOpen={() => openCourse(c.id)} onMenu={() => setMenuId(c.id)} />)}
+        {active.map((c) => <CourseCard key={c.id} c={c} tagsById={tagsById} color={subjectColor(c.subject, allSubjects)} onOpen={() => openCourse(c.id)} onMenu={() => setMenuId(c.id)} state={state} />)}
       </div>
 
       {archived.length > 0 && (
@@ -381,6 +383,46 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
   );
 }
 
+function TodayCard({ state, openCourse, onPlan, allSubjects }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 60000); return () => clearInterval(t); }, []);
+  const active = state.courses.filter((c) => !c.archived);
+  if (!active.length) return null;
+  const hasPlan = active.some((c) => (c.schedule || []).length);
+  const day = now.getDay();
+  if (!hasPlan) {
+    return (
+      <div className="rounded-2xl bg-white border border-slate-200 px-4 py-3 text-sm text-slate-600 flex flex-wrap items-center gap-3">
+        <CalendarClock size={20} className="text-sky-700" />
+        <span className="flex-1 min-w-[200px]">Tipp: Trag deinen Stundenplan ein. Dann steht hier jeden Tag, welcher Kurs gerade dran ist.</span>
+        <button className={btnGhost} onClick={() => onPlan(active[0].id)}>Stundenplan eintragen</button>
+      </div>
+    );
+  }
+  if (day === 0 || day === 6) return null;
+  const list = L.todaysLessons(state, now);
+  return (
+    <section className={`${card} p-4`}>
+      <h2 className="font-display text-lg font-semibold mb-2 flex items-center gap-2"><CalendarClock size={20} className="text-sky-700" />Heute, {L.WEEKDAYS_LONG[day]}</h2>
+      {list.length === 0 ? <p className="text-sm text-slate-500">Heute hast du laut Stundenplan keinen Unterricht in deinen Kursen.</p> : (
+        <ul className="divide-y divide-slate-100">
+          {list.map((x, i) => (
+            <li key={i} className={`flex items-center gap-3 py-2 ${x.past ? 'opacity-50' : ''}`}>
+              <span className="w-12 tabular-nums font-semibold text-slate-700">{x.time}</span>
+              <span className="h-9 min-w-[40px] px-2 rounded-xl flex items-center justify-center font-display font-bold text-white text-sm" style={{ background: subjectColor(x.course.subject, allSubjects) }}>{x.course.name}</span>
+              <span className="flex-1 min-w-0 truncate">{x.course.subject}
+                {x.now && <span className="ml-2 rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-xs font-semibold">jetzt</span>}
+                {x.next && <span className="ml-2 rounded-full bg-sky-100 text-sky-800 px-2 py-0.5 text-xs font-semibold">als Nächstes</span>}
+              </span>
+              <button className={x.now || x.next ? btnPrimary : btnGhost} onClick={() => openCourse(x.course.id)}><ClipboardCheck size={18} /><span className="hidden sm:inline">Stunde bewerten</span><span className="sm:hidden">Bewerten</span></button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function CourseCard(props) {
   return (
     <div className="relative">
@@ -392,7 +434,20 @@ function CourseCard(props) {
   );
 }
 
-function CourseCardBody({ c, tagsById, color, onOpen, archived }) {
+function CardAlerts({ c, state, archived }) {
+  if (archived || !state) return null;
+  const { weak, absent } = L.courseAlerts(state, c);
+  if (!weak.length && !absent.length) return null;
+  const names = (l) => (l.length <= 2 ? l.map((p) => p.name).join(' und ') : `${l.length} Schüler`);
+  return (
+    <div className="-mr-10 rounded-xl bg-amber-50 text-amber-900 text-xs px-2.5 py-1.5 space-y-0.5">
+      {weak.length > 0 && <div className="flex gap-1.5"><AlertTriangle size={14} className="shrink-0 mt-px" />{names(weak)}: 3 Stunden in Folge „-“ oder schwächer</div>}
+      {absent.length > 0 && <div className="flex gap-1.5"><AlertTriangle size={14} className="shrink-0 mt-px" />{names(absent)}: oft gefehlt (3 der letzten 5 Stunden)</div>}
+    </div>
+  );
+}
+
+function CourseCardBody({ c, tagsById, color, onOpen, archived, state }) {
   const last = c.lessons.reduce((m, l) => (l.date > m ? l.date : m), '');
   const avg = useMemo(() => {
     const vals = c.studentIds.map((id) => L.computeStudent(id, c, tagsById).total).filter((v) => v != null);
@@ -408,6 +463,7 @@ function CourseCardBody({ c, tagsById, color, onOpen, archived }) {
         </div>
         {c.draft && !archived && <span className="rounded-full bg-sky-100 text-sky-800 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">Stunde offen</span>}
       </div>
+      <CardAlerts c={c} state={state} archived={archived} />
       <div className="-mr-10 mt-auto grid grid-cols-3 gap-2 text-center">
         <div className="rounded-xl bg-slate-50 py-1.5"><div className="font-semibold tabular-nums">{c.studentIds.length}</div><div className="text-[11px] text-slate-500">Schüler</div></div>
         <div className="rounded-xl bg-slate-50 py-1.5"><div className="font-semibold tabular-nums">{c.lessons.length}</div><div className="text-[11px] text-slate-500">{last ? `zuletzt ${L.fmtDateShort(last)}` : 'Stunden'}</div></div>
@@ -705,9 +761,9 @@ function EGView({ state, update, tagsById, openPupil, offer }) {
                 {periods.map(([g, h]) => <th key={`${g}${h}`} className="px-2 py-3 font-semibold text-center">{g}.{h}</th>)}
                 <th className="px-2 py-3 font-semibold text-right whitespace-nowrap">Zeugnis Ø</th>
                 <th className="px-2 py-3 font-semibold text-right whitespace-nowrap">KA Ø</th>
-                <th className="px-2 py-3 font-semibold text-right">Wert</th>
-                <th className="px-2 py-3 font-semibold text-center">Entw.</th>
-                <th className="px-3 py-3 font-semibold text-center">Vorschlag</th>
+                <th className="px-2 py-3 font-semibold text-right">Wert<Help label="Was heißt Wert?">Mittel aus Zeugnis-Schnitt und KA-Schnitt seit Klasse 5. Klasse 7 zählt doppelt, wenn eingestellt. Bis zur E-Grenze: E-Kurs, ab der G-Grenze: G-Kurs.</Help></th>
+                <th className="px-2 py-3 font-semibold text-center">Entw.<Help label="Was heißt Entw.?">Wie sich die Zeugnisnoten über die Halbjahre entwickeln. Pfeil nach oben heißt: wird besser.</Help></th>
+                <th className="px-3 py-3 font-semibold text-center">Vorschlag<Help label="Was heißt Vorschlag?">E-Kurs, G-Kurs oder „?“ für einen Grenzfall. Das ist eine Gesprächsgrundlage für die Zeugniskonferenz.</Help></th>
               </tr>
             </thead>
             <tbody>

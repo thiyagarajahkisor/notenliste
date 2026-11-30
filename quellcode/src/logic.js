@@ -145,9 +145,9 @@ export function newDraft(studentIds) {
   return { id: null, date: todayISO(), topic: '', entries };
 }
 
-export function newCourse({ name, subject, grade, schoolYear, studentIds = [] }) {
+export function newCourse({ name, subject, grade, schoolYear, studentIds = [], schedule = [] }) {
   return {
-    id: 'k' + uid(), name, subject, grade: Number(grade) || null, schoolYear: schoolYear || currentSchoolYear(),
+    id: 'k' + uid(), name, subject, grade: Number(grade) || null, schoolYear: schoolYear || currentSchoolYear(), schedule,
     archived: false, archivedAt: null, studentIds, settings: defaultSettings(), lessons: [], exams: [], draft: null,
     finalized: {}, createdAt: todayISO(),
   };
@@ -168,6 +168,7 @@ export function demoState() {
   const course = {
     ...newCourse({ name: '7b', subject: 'Mathematik', grade: 7, schoolYear: sy, studentIds: ids }),
     id: 'k_7b',
+    schedule: [{ day: 1, time: '08:00' }, { day: 3, time: '09:50' }, { day: 4, time: '11:40' }, { day: 5, time: '08:00' }],
     lessons: [
       { id: 'l1', date: isoDaysAgo(15), topic: 'Einführung lineare Funktionen', entries: {
         s1: E('+', ['t_gm']), s2: E('o'), s3: E('++', ['t_te', 't_gm']), s4: E('-', ['t_vs']),
@@ -513,4 +514,40 @@ export function csv(lines) {
     return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   };
   return '﻿' + lines.map((l) => l.map(esc).join(';')).join('\r\n');
+}
+
+/* ---------- Stundenplan ---------- */
+export const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+export const WEEKDAYS_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+const toMin = (t) => { const [h, m] = String(t || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
+// Kurse von heute nach Uhrzeit, mit Kennzeichnung „jetzt“ (läuft gerade) und „als Nächstes“
+export function todaysLessons(state, now = new Date()) {
+  const day = now.getDay(), min = now.getHours() * 60 + now.getMinutes();
+  const list = [];
+  state.courses.filter((c) => !c.archived).forEach((c) => (c.schedule || []).filter((e) => e.day === day).forEach((e) => list.push({ course: c, time: e.time, start: toMin(e.time) })));
+  list.sort((a, b) => a.start - b.start);
+  let nextMarked = false;
+  list.forEach((x) => {
+    x.now = min >= x.start - 10 && min < x.start + 60;
+    x.past = min >= x.start + 60;
+    if (!x.now && !x.past && !nextMarked && !list.some((y) => y.now)) { x.next = true; nextMarked = true; }
+  });
+  return list;
+}
+
+/* ---------- Hinweise zu auffälligen Schülern ---------- */
+// schwach: die letzten 3 bewerteten Stunden alle „-“ oder „--“; fehlt oft: in den letzten 5 Stunden mind. 3× gefehlt
+export function courseAlerts(state, course) {
+  const lessons = [...course.lessons].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const byId = Object.fromEntries(state.pupils.map((p) => [p.id, p]));
+  const weak = [], absent = [];
+  course.studentIds.forEach((pid) => {
+    const es = lessons.map((l) => l.entries && l.entries[pid]).filter(Boolean);
+    const graded = es.filter((e) => e.grade !== 'fehlt');
+    const last3 = graded.slice(-3);
+    if (last3.length === 3 && last3.every((e) => (GRADE_VALUE[e.grade] || 0) >= 4)) weak.push(byId[pid]);
+    const last5 = es.slice(-5);
+    if (last5.filter((e) => e.grade === 'fehlt').length >= 3) absent.push(byId[pid]);
+  });
+  return { weak: weak.filter(Boolean), absent: absent.filter(Boolean) };
 }

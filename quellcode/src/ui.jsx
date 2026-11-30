@@ -128,3 +128,37 @@ export function Segmented({ value, onChange, options, small }) {
     </div>
   );
 }
+
+// Kleines „?“: Tippen zeigt eine kurze Erklärung (schwebt über allem, auch in Tabellen)
+export function Help({ children, label = 'Erklärung' }) {
+  const [pos, setPos] = useState(null);
+  const ref = React.useRef(null);
+  useEffect(() => {
+    if (!pos) return;
+    const close = (e) => { if (ref.current && ref.current.contains(e.target)) return; setPos(null); };
+    const off = () => setPos(null);
+    document.addEventListener('pointerdown', close);
+    window.addEventListener('scroll', off, true);
+    window.addEventListener('resize', off);
+    return () => { document.removeEventListener('pointerdown', close); window.removeEventListener('scroll', off, true); window.removeEventListener('resize', off); };
+  }, [pos]);
+  const toggle = (e) => {
+    e.stopPropagation(); e.preventDefault();
+    if (pos) { setPos(null); return; }
+    const r = e.currentTarget.getBoundingClientRect();
+    const w = Math.min(280, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2));
+    const below = r.bottom + 8 + 140 < window.innerHeight;
+    setPos({ left, w, top: below ? r.bottom + 8 : null, bottom: below ? null : window.innerHeight - r.top + 8 });
+  };
+  return (
+    <>
+      <button type="button" ref={ref} onClick={toggle} aria-label={label} aria-expanded={!!pos}
+        className="relative inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-200 text-slate-600 text-[11px] font-bold normal-case tracking-normal align-middle ml-1 hover:bg-sky-100 hover:text-sky-800 after:absolute after:-inset-3 after:content-['']">?</button>
+      {pos && createPortal(
+        <div role="tooltip" className="fixed z-[70] rounded-2xl bg-slate-900 text-white text-sm leading-snug px-4 py-3 shadow-2xl normal-case tracking-normal font-normal text-left"
+          style={{ left: pos.left, width: pos.w, top: pos.top ?? undefined, bottom: pos.bottom ?? undefined }}>{children}</div>,
+        document.body)}
+    </>
+  );
+}
