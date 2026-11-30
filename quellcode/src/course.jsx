@@ -312,7 +312,7 @@ export function GradebookTab({ update, notify, course, pupils, readOnly }) {
       {exams.length === 0 && !form ? (
         <EmptyState icon={<BookOpen />} title="Noch keine Prüfung" text="Lege eine Klassenarbeit oder Lernzielkontrolle an und trage die Noten direkt in die Tabelle ein." />
       ) : exams.length > 0 && (
-        <div className={`${card} overflow-x-auto`}>
+        <div className={`${card} relative overflow-x-auto`}>
           <table className="text-sm border-collapse w-full">
             <thead>
               <tr className="align-bottom">
@@ -429,7 +429,7 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
           </div>
         </div>
       </section>
-      <section className={`${card} overflow-x-auto`}>
+      <section className={`${card} relative overflow-x-auto`}>
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="text-left text-xs uppercase tracking-wider text-slate-500 border-b border-slate-100">

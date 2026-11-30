@@ -65,7 +65,8 @@ const subjectColor = (subject, all) => SUBJECT_COLORS[Math.max(0, all.indexOf(L.
 
 const MAIN_TABS = [
   { id: 'kurse', label: 'Kurse', icon: Layers },
-  { id: 'schueler', label: 'Schüler & E/G', short: 'Schüler', icon: FolderOpen },
+  { id: 'schueler', label: 'Schülerakte', short: 'Akten', icon: FolderOpen },
+  { id: 'einstufung', label: 'E/G-Kurszuweisung', short: 'E/G', icon: GraduationCap },
   { id: 'einstellungen', label: 'Einstellungen', short: 'Mehr', icon: Settings },
 ];
 const COURSE_TABS = [
@@ -206,7 +207,8 @@ function App() {
         ) : (
           <>
             {nav.main === 'kurse' && <HomeView {...ctx} openCourse={openCourse} goSettings={() => setActive('einstellungen')} />}
-            {(nav.main === 'schueler' || nav.main === 'einstufung') && <StudentsHub {...ctx} />}
+            {nav.main === 'schueler' && <PupilsView {...ctx} />}
+            {nav.main === 'einstufung' && <EGView {...ctx} />}
             {nav.main === 'einstellungen' && <SettingsView {...ctx} />}
           </>
         )}
@@ -401,17 +403,6 @@ function CourseCardBody({ c, tagsById, color, onOpen, archived }) {
 }
 
 /* ---------- Schüler: Akten und E/G-Einstufung ---------- */
-
-function StudentsHub(props) {
-  const [view, setView] = useState(() => { try { return sessionStorage.getItem('notenliste.hub') || 'akten'; } catch (e) { return 'akten'; } });
-  useEffect(() => { try { sessionStorage.setItem('notenliste.hub', view); } catch (e) { /* egal */ } }, [view]);
-  return (
-    <div className="space-y-5">
-      <Segmented value={view} onChange={setView} options={[['akten', 'Schülerakten'], ['eg', 'E/G-Einstufung Mathe']]} />
-      {view === 'akten' ? <PupilsView {...props} /> : <EGView {...props} />}
-    </div>
-  );
-}
 
 function PupilsView({ state, openPupil }) {
   const [q, setQ] = useState('');
@@ -659,7 +650,7 @@ function EGView({ state, update, tagsById, openPupil, offer }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-semibold text-slate-900">E/G-Einstufung Mathematik</h1>
+          <h1 className="font-display text-2xl font-semibold text-slate-900">E/G-Kurszuweisung Mathematik</h1>
           <p className="text-slate-500 text-sm">Entwicklung seit Klasse 5 aus Zeugnisnoten und Klassenarbeiten in Mathematik, mit Vorschlag für E- oder G-Kurs.</p>
         </div>
         <button className={btnGhost} onClick={exportCsv} disabled={!rows.length}><FileSpreadsheet size={18} />CSV für die Konferenz</button>
@@ -691,7 +682,7 @@ function EGView({ state, update, tagsById, openPupil, offer }) {
       </div>
 
       {rows.length === 0 ? <EmptyState icon={<GraduationCap />} title="Keine Schüler" text={candidates.length ? 'Wähle einen Mathekurs mit Schülern aus.' : 'Lege zuerst einen Mathematik-Kurs an.'} /> : (
-        <section className={`${card} overflow-x-auto`}>
+        <section className={`${card} relative overflow-x-auto`}>
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr className="text-xs uppercase tracking-wider text-slate-500 border-b border-slate-100">
