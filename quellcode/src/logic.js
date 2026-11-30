@@ -79,7 +79,38 @@ export const subjectKey = (s) => {
 };
 
 export const defaultSettings = () => ({ kaShare: 50, lzkShare: 30 });
-export const defaultPrefs = () => ({ egLower: 3.0, egUpper: 3.6, eg7double: true, egSubject: 'Mathematik' });
+export const defaultPrefs = () => ({ egLower: 3.0, egUpper: 3.6, eg7double: true, egSubject: 'Mathematik', gradeKey: defaultKey() });
+
+// Notenschlüssel für Klassenarbeiten: ab wie viel Prozent der Punkte gibt es Note 1 bis 5 (darunter 6)
+export const defaultKey = () => ({ bounds: [87, 73, 59, 45, 18], tendency: true });
+export const getKey = (prefs) => ({ ...defaultKey(), ...((prefs && prefs.gradeKey) || {}) });
+export function gradeFromPoints(points, max, key) {
+  if (points == null || !(max > 0)) return null;
+  const k = key || defaultKey();
+  const p = Math.max(0, Math.min(100, (points / max) * 100));
+  let g = 6;
+  for (let i = 0; i < 5; i++) if (p >= k.bounds[i]) { g = i + 1; break; }
+  if (!k.tendency || g === 6) return g;
+  const hi = g === 1 ? 100 : k.bounds[g - 2], lo = k.bounds[g - 1];
+  const pos = hi > lo ? (p - lo) / (hi - lo) : 0.5;
+  if (pos >= 2 / 3 && g > 1) return Math.round((g - 0.3) * 10) / 10;
+  if (pos < 1 / 3) return Math.round((g + 0.3) * 10) / 10;
+  return g;
+}
+export const parsePoints = (raw) => {
+  const t = String(raw ?? '').trim().replace(',', '.');
+  if (t === '') return { ok: true, value: null };
+  const v = Number(t);
+  return Number.isFinite(v) && v >= 0 ? { ok: true, value: Math.round(v * 2) / 2 } : { ok: false };
+};
+// Noten aller Punkte-Arbeiten neu berechnen (nach Änderung des Schlüssels oder der Höchstpunktzahl)
+export function recomputePointExams(state, onlyCourseId) {
+  const key = getKey(state.prefs);
+  state.courses.filter((c) => (onlyCourseId ? c.id === onlyCourseId : !c.archived)).forEach((c) => c.exams.forEach((x) => {
+    if (!(x.maxPoints > 0) || !x.points) return;
+    Object.entries(x.points).forEach(([pid, pts]) => { x.grades[pid] = gradeFromPoints(pts, x.maxPoints, key); });
+  }));
+}
 
 export const TAGS_SEED = 2;
 export const defaultTags = () => [

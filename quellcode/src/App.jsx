@@ -8,7 +8,7 @@ import {
 import * as L from './logic.js';
 import { createSync } from './sync.js';
 import * as D from './drive.js';
-import { CHIP, gradeTone, btn, btnPrimary, btnGhost, input, card, label, Logo, Modal, ConfirmButton, TrendIcon, EmptyState, Segmented } from './ui.jsx';
+import { CHIP, gradeTone, btn, btnPrimary, btnGhost, input, card, label, Logo, Modal, ConfirmButton, ActionButton, TrendIcon, EmptyState, Segmented } from './ui.jsx';
 import { LessonTab, GradebookTab, DashboardTab, CourseAdminTab, CourseForm, CourseMenu, addNamesToCourse } from './course.jsx';
 
 /* ---------- Plattform-Helfer ---------- */
@@ -92,11 +92,22 @@ function App() {
   const toastTimer = useRef();
   const syncRef = useRef(null);
 
+  const undoRef = useRef(null); // Stand vor der letzten Änderung, für „Rückgängig“
   const notify = useCallback((msg, kind = 'ok') => {
     clearTimeout(toastTimer.current);
-    setToast({ msg, kind, key: Date.now() });
-    toastTimer.current = setTimeout(() => setToast(null), 2800);
+    const u = undoRef.current;
+    const undo = kind === 'ok' && u && Date.now() - u.at < 1500 ? u.prev : null;
+    setToast({ msg, kind, undo, key: Date.now() });
+    toastTimer.current = setTimeout(() => setToast(null), undo ? 8000 : 2800);
   }, []);
+  const undoLast = () => {
+    if (!toast || !toast.undo) return;
+    setState(toast.undo);
+    undoRef.current = null;
+    clearTimeout(toastTimer.current);
+    setToast({ msg: 'Rückgängig gemacht', kind: 'info', key: Date.now() });
+    toastTimer.current = setTimeout(() => setToast(null), 2000);
+  };
 
   useEffect(() => {
     const s = createSync({ getState: () => stateRef.current, replaceState: (n) => setState(n), onStatus: setSync });
@@ -110,7 +121,10 @@ function App() {
   }, [state]);
   useEffect(() => { try { sessionStorage.setItem('notenliste.nav', JSON.stringify(nav)); } catch (e) { /* egal */ } }, [nav]);
 
-  const update = useCallback((fn) => setState((s) => { const n = structuredClone(s); fn(n); return n; }), []);
+  const update = useCallback((fn) => {
+    undoRef.current = { prev: stateRef.current, at: Date.now() };
+    setState((s) => { const n = structuredClone(s); fn(n); return n; });
+  }, []);
   const replaceAll = useCallback((n) => setState(n), []);
 
   // wird direkt aus Tippen/Runterwischen aufgerufen, damit sich das Google-Fenster öffnen darf
@@ -118,7 +132,7 @@ function App() {
     if (!syncRef.current) return;
     setRefreshing(true);
     syncRef.current.refresh(interactive === true).then((ok) => {
-      if (ok) notify('Synchronisiert');
+      if (ok) notify('Synchronisiert', 'info');
       else if (syncRef.current.status.mode === 'noconfig') notify('Google-Zugang ist noch nicht eingerichtet', 'err');
       else if (syncRef.current.status.mode === 'offline') notify('Keine Verbindung. Änderungen bleiben auf dem Gerät.', 'err');
       else if (syncRef.current.status.error) notify(syncRef.current.status.error, 'err');
@@ -232,6 +246,7 @@ function App() {
         <div key={toast.key} className="fixed z-[60] left-1/2 -translate-x-1/2 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] md:bottom-8 toast-in w-max max-w-[92vw]">
           <div className={`flex items-center gap-2 rounded-2xl px-4 py-3 shadow-xl text-white font-medium ${toast.kind === 'err' ? 'bg-rose-600' : 'bg-slate-900'}`}>
             {toast.kind === 'err' ? <AlertTriangle size={18} className="shrink-0" /> : <Check size={18} className="text-emerald-400 shrink-0" />}<span>{toast.msg}</span>
+            {toast.undo && <button onClick={undoLast} className="ml-2 -my-1 min-h-[40px] px-3 rounded-xl bg-white/15 hover:bg-white/25 font-semibold text-sky-200 flex items-center gap-1.5"><RotateCcw size={16} />Rückgängig</button>}
           </div>
         </div>
       )}
@@ -561,7 +576,7 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
                       <td className={`py-1.5 pr-3 text-right tabular-nums font-semibold ${gradeTone(e.value)}`}>{L.fmtGrade(e.value)}</td>
                       <td className="py-1 text-right whitespace-nowrap">
                         <button className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-slate-400 hover:bg-slate-100" onClick={() => setForm(e)} aria-label="Bearbeiten"><Pencil size={15} /></button>
-                        <ConfirmButton confirmText="" className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-slate-400 hover:bg-rose-50 hover:text-rose-600" icon={<Trash2 size={15} />} onConfirm={() => update((s) => { s.history[pid] = (s.history[pid] || []).filter((x) => x.id !== e.id); })}><span className="sr-only">Löschen</span></ConfirmButton>
+                        <ActionButton className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-slate-400 hover:bg-rose-50 hover:text-rose-600" icon={<Trash2 size={15} />} onConfirm={() => { update((s) => { s.history[pid] = (s.history[pid] || []).filter((x) => x.id !== e.id); }); notify('Eintrag gelöscht'); }}><span className="sr-only">Löschen</span></ActionButton>
                       </td>
                     </tr>
                   ))}
@@ -722,6 +737,40 @@ function EGView({ state, update, tagsById, openPupil, offer }) {
 
 /* ---------- Einstellungen ---------- */
 
+function GradeKeyEditor({ state, update, notify }) {
+  const key = L.getKey(state.prefs);
+  const [b, setB] = useState(key.bounds.map(String));
+  const [err, setErr] = useState('');
+  useEffect(() => setB(L.getKey(state.prefs).bounds.map(String)), [state.prefs]);
+  const save = (bounds, tendency) => {
+    const nums = bounds.map((x) => Number(String(x).replace(',', '.')));
+    if (nums.some((x) => !(x >= 0 && x <= 100)) || nums.some((x, i) => i > 0 && x >= nums[i - 1])) { setErr('Die Prozentwerte müssen von Note 1 bis 5 kleiner werden, z. B. 87, 73, 59, 45, 18.'); return; }
+    setErr('');
+    update((s) => { s.prefs.gradeKey = { bounds: nums, tendency }; L.recomputePointExams(s); });
+    notify('Notenschlüssel gespeichert');
+  };
+  return (
+    <section className={`${card} p-4 sm:p-5`}>
+      <h2 className="font-display text-lg font-semibold mb-1 flex items-center gap-2"><SlidersHorizontal size={20} className="text-sky-700" />Notenschlüssel für Klassenarbeiten</h2>
+      <p className="text-sm text-slate-600 mb-3">Gilt, wenn du bei einer Klassenarbeit eine Höchstpunktzahl einträgst. Du gibst an, ab wie viel Prozent der Punkte es welche Note gibt.</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {b.map((v, i) => (
+          <label key={i} className="flex items-center gap-2 rounded-xl border border-slate-100 px-3 py-1.5">
+            <span className="font-semibold whitespace-nowrap w-16">Note {i + 1}</span><span className="text-sm text-slate-500">ab</span>
+            <input inputMode="decimal" className={`${input} !w-16 text-center`} value={v} aria-label={`Note ${i + 1} ab Prozent`}
+              onChange={(e) => { const n = [...b]; n[i] = e.target.value; setB(n); }} onBlur={() => save(b, key.tendency)} />
+            <span className="text-sm text-slate-500">%</span>
+          </label>
+        ))}
+        <div className="flex items-center gap-2 rounded-xl border border-slate-100 px-3 py-1.5 text-sm text-slate-500"><span className="font-semibold text-slate-800 whitespace-nowrap w-16">Note 6</span>darunter</div>
+      </div>
+      <label className="mt-3 flex items-center gap-3 min-h-[44px]"><input type="checkbox" className="h-5 w-5 accent-sky-800" checked={key.tendency} onChange={(e) => save(b, e.target.checked)} />Mit Tendenzen: oberes Drittel einer Note gibt „+“, unteres Drittel „-“</label>
+      {err && <p className="text-sm text-rose-700 mt-1">{err}</p>}
+      <p className="text-xs text-slate-500 mt-1">Beispiel bei 40 Punkten: Note 1 ab {Math.ceil(40 * Number(b[0]) / 100)} Punkten, Note 4 ab {Math.ceil(40 * Number(b[3]) / 100)} Punkten.</p>
+    </section>
+  );
+}
+
 function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefresh, syncRef }) {
   const [newTag, setNewTag] = useState({ label: '', cat: 'pos' });
   const [importData, setImportData] = useState(null);
@@ -840,6 +889,8 @@ function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefres
           <p className="mt-2 text-xs text-slate-500">Beide Aktionen ersetzen alle Daten auf allen synchronisierten Geräten. Sichere vorher ein Backup.</p>
         </section>
 
+        <GradeKeyEditor state={state} update={update} notify={notify} />
+
         <section className={`${card} p-4 sm:p-5`}>
           <h2 className="font-display text-lg font-semibold mb-3">Bausteine</h2>
           <div className="space-y-3 mb-4">
@@ -850,11 +901,11 @@ function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefres
                   {state.tags.filter((t) => t.cat === cat).map((t) => (
                     <span key={t.id} className={`inline-flex items-center gap-1 pl-3 pr-1 min-h-[40px] rounded-full border text-sm font-medium ${CHIP[cat].soft}`}>
                       {t.label}
-                      <ConfirmButton confirmText="" className="h-8 w-8 rounded-full flex items-center justify-center hover:bg-white/80" icon={<X size={15} />} onConfirm={() => {
+                      <ActionButton className="h-8 w-8 rounded-full flex items-center justify-center hover:bg-white/80" icon={<X size={15} />} onConfirm={() => {
                         const used = tagUse(t.id);
                         update((s) => { s.tags = s.tags.filter((x) => x.id !== t.id); });
                         notify(used ? `„${t.label}“ gelöscht (war ${used}× vergeben)` : `„${t.label}“ gelöscht`);
-                      }}><span className="sr-only">{t.label} löschen</span></ConfirmButton>
+                      }}><span className="sr-only">{t.label} löschen</span></ActionButton>
                     </span>
                   ))}
                 </div>

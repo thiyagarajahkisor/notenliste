@@ -6,10 +6,10 @@ import {
 import * as L from './logic.js';
 import {
   LESSON_STYLE, LESSON_BTN_ACTIVE, CHIP, gradeTone, btn, btnPrimary, btnGhost, btnDanger, input, card, label,
-  Modal, ConfirmButton, TrendIcon, TagPill, EmptyState, Segmented,
+  Modal, ConfirmButton, ActionButton, TrendIcon, TagPill, EmptyState, Segmented,
 } from './ui.jsx';
 
-const useCourseUpdate = (update, course) => (fn) => update((s) => { const c = s.courses.find((x) => x.id === course.id); if (c) fn(c, s); });
+const useCourseUpdate = (update, course) => (fn, after) => update((s) => { const c = s.courses.find((x) => x.id === course.id); if (c) fn(c, s); if (after) after(s); });
 
 /* ---------- Stunden-Bewertung ---------- */
 
@@ -139,7 +139,7 @@ export function LessonTab({ state, update, notify, course, pupils, tagsById, goT
                   </div>
                   <div className="flex gap-2">
                     <button className={btnGhost} onClick={() => editLesson(l)} aria-label="Bearbeiten"><Pencil size={17} /><span className="hidden sm:inline">Bearbeiten</span></button>
-                    <ConfirmButton confirmText="Löschen" icon={<Trash2 size={17} />} onConfirm={() => { upd((c) => { c.lessons = c.lessons.filter((x) => x.id !== l.id); if (c.draft && c.draft.id === l.id) c.draft = null; }); notify('Stunde gelöscht'); }}><span className="sr-only">Löschen</span></ConfirmButton>
+                    <ActionButton icon={<Trash2 size={17} />} onConfirm={() => { upd((c) => { c.lessons = c.lessons.filter((x) => x.id !== l.id); if (c.draft && c.draft.id === l.id) c.draft = null; }); notify('Stunde gelöscht'); }}><span className="sr-only">Löschen</span></ActionButton>
                   </div>
                 </li>
               );
@@ -249,7 +249,9 @@ function ExamForm({ initial, onSave, onCancel }) {
     const w = Number(String(f.weight).replace(',', '.'));
     if (!f.title.trim()) { setErr('Bitte einen Titel eingeben.'); return; }
     if (!(w > 0) || w > 10) { setErr('Gewicht muss eine Zahl größer 0 sein, z. B. 1 oder 0,5.'); return; }
-    onSave({ ...f, title: f.title.trim(), weight: w });
+    const mp = String(f.maxPoints ?? '').trim() === '' ? null : Number(String(f.maxPoints).replace(',', '.'));
+    if (mp != null && !(mp > 0)) { setErr('Die Höchstpunktzahl muss größer 0 sein, oder das Feld bleibt leer.'); return; }
+    onSave({ ...f, title: f.title.trim(), weight: w, maxPoints: mp });
   };
   return (
     <form onSubmit={submit} className={`${card} p-4 sm:p-5 space-y-3`}>
@@ -273,6 +275,11 @@ function ExamForm({ initial, onSave, onCancel }) {
           <input id="exam-weight" inputMode="decimal" className={input} value={String(f.weight).replace('.', ',')} onChange={(e) => setF({ ...f, weight: e.target.value })} />
         </div>
       </div>
+      <div className="sm:max-w-md">
+        <label className={label} htmlFor="exam-max">Höchstpunktzahl (optional)</label>
+        <input id="exam-max" inputMode="decimal" className={input} placeholder="leer = Noten direkt eintragen" value={f.maxPoints == null ? '' : String(f.maxPoints).replace('.', ',')} onChange={(e) => setF({ ...f, maxPoints: e.target.value })} />
+        <p className="text-xs text-slate-500 mt-1">Mit Punktzahl trägst du Punkte ein, die App rechnet die Note mit deinem Notenschlüssel aus (Einstellungen).</p>
+      </div>
       {err && <p className="text-sm text-rose-700 flex items-center gap-1.5"><AlertTriangle size={16} />{err}</p>}
       <div className="flex gap-2 justify-end">
         <button type="button" className={btnGhost} onClick={onCancel}>Abbrechen</button>
@@ -282,16 +289,47 @@ function ExamForm({ initial, onSave, onCancel }) {
   );
 }
 
-export function GradebookTab({ update, notify, course, pupils, readOnly }) {
+function PointsCell({ points, grade, max, onCommit, id, disabled }) {
+  const fmt = (v) => (v == null ? '' : String(v).replace('.', ','));
+  const [text, setText] = useState(fmt(points));
+  const [bad, setBad] = useState(false);
+  useEffect(() => { setText(fmt(points)); setBad(false); }, [points]);
+  const commit = () => {
+    const r = L.parsePoints(text);
+    if (!r.ok || (r.value != null && r.value > max)) { setBad(true); return; }
+    setBad(false);
+    if (r.value !== (points ?? null)) onCommit(r.value);
+  };
+  return (
+    <div className="flex items-center gap-2">
+      <input id={id} inputMode="decimal" autoComplete="off" value={text} placeholder="Pkt." disabled={disabled} aria-label="Punkte"
+        onChange={(e) => { setText(e.target.value); setBad(false); }} onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault(); commit();
+            const all = [...document.querySelectorAll(`input[data-col="${e.currentTarget.dataset.col}"]`)];
+            const i = all.indexOf(e.currentTarget);
+            if (all[i + 1]) all[i + 1].focus(); else e.currentTarget.blur();
+          }
+        }}
+        data-col={id.split('__')[0]}
+        title={bad ? `Bitte Punkte von 0 bis ${fmt(max)} eingeben` : `Punkte von 0 bis ${fmt(max)}`}
+        className={`w-[64px] min-h-[44px] rounded-lg border text-center tabular-nums focus:outline-none focus:ring-4 disabled:bg-transparent disabled:border-transparent ${bad ? 'border-rose-400 bg-rose-50 text-rose-700 focus:ring-rose-100' : 'border-slate-200 bg-white focus:ring-sky-100 focus:border-sky-400'}`} />
+      <span className={`min-w-[2.5rem] font-semibold tabular-nums ${grade == null ? 'text-slate-300' : gradeTone(grade)}`}>{grade == null ? '–' : L.fmtGrade(grade)}</span>
+    </div>
+  );
+}
+
+export function GradebookTab({ state, update, notify, course, pupils, readOnly }) {
   const [form, setForm] = useState(null);
   const upd = useCourseUpdate(update, course);
   const exams = [...course.exams].sort((a, b) => (a.type === b.type ? (a.date < b.date ? -1 : 1) : a.type === 'KA' ? -1 : 1));
   const saveExam = (ex) => {
     upd((c) => {
       const i = c.exams.findIndex((x) => x.id === ex.id);
-      if (i >= 0) c.exams[i] = { ...c.exams[i], title: ex.title, type: ex.type, date: ex.date, weight: ex.weight };
-      else c.exams.push({ ...ex, id: L.uid(), grades: {} });
-    });
+      if (i >= 0) c.exams[i] = { ...c.exams[i], title: ex.title, type: ex.type, date: ex.date, weight: ex.weight, maxPoints: ex.maxPoints, points: c.exams[i].points || {} };
+      else c.exams.push({ ...ex, id: L.uid(), grades: {}, points: {} });
+    }, (s) => L.recomputePointExams(s, course.id));
     notify(ex.id ? 'Prüfung aktualisiert' : `${ex.type === 'KA' ? 'Klassenarbeit' : 'LZK'} angelegt`);
     setForm(null);
   };
@@ -304,7 +342,7 @@ export function GradebookTab({ update, notify, course, pupils, readOnly }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-semibold text-slate-900">Notenbuch</h1>
-          <p className="text-slate-500 text-sm">Eingabe 1,0 bis 6,0, auch <span className="font-mono">2+</span> (1,7) oder <span className="font-mono">2-</span> (2,3). Leer heißt nicht mitgeschrieben.</p>
+          <p className="text-slate-500 text-sm">Noten 1 bis 6, auch <span className="font-mono">2+</span> oder <span className="font-mono">2-</span>. Leer heißt nicht mitgeschrieben. Mit Höchstpunktzahl trägst du Punkte ein.</p>
         </div>
         {!form && !readOnly && <button className={btnPrimary} onClick={() => setForm({ id: null, title: '', type: 'KA', date: L.todayISO(), weight: 1 })}><Plus size={18} />Neue Prüfung</button>}
       </div>
@@ -321,13 +359,13 @@ export function GradebookTab({ update, notify, course, pupils, readOnly }) {
                   <th key={ex.id} className="px-2 py-3 text-left font-normal min-w-[150px] w-[180px]">
                     <div className="flex items-center gap-1.5 mb-1">
                       <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold tracking-wide ${ex.type === 'KA' ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'}`}>{ex.type}</span>
-                      <span className="text-xs text-slate-400 tabular-nums">{L.fmtDateShort(ex.date)} · ×{L.fmtNum(ex.weight, ex.weight % 1 ? 1 : 0)}</span>
+                      <span className="text-xs text-slate-400 tabular-nums">{L.fmtDateShort(ex.date)} · ×{L.fmtNum(ex.weight, ex.weight % 1 ? 1 : 0)}{ex.maxPoints > 0 ? ` · ${String(ex.maxPoints).replace('.', ',')} P.` : ''}</span>
                     </div>
                     <div className="font-semibold text-slate-800 leading-snug line-clamp-2">{ex.title}</div>
                     {!readOnly && (
                       <div className="flex gap-1 mt-1">
                         <button className="h-9 w-9 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => setForm({ ...ex })} aria-label={`${ex.title} bearbeiten`}><Pencil size={16} /></button>
-                        <ConfirmButton confirmText="Löschen" className="h-9 w-9 rounded-lg flex items-center justify-center text-slate-400 hover:bg-rose-50 hover:text-rose-600" icon={<Trash2 size={16} />} onConfirm={() => { upd((c) => { c.exams = c.exams.filter((x) => x.id !== ex.id); }); notify('Prüfung gelöscht'); }}><span className="sr-only">Löschen</span></ConfirmButton>
+                        <ActionButton className="h-9 w-9 rounded-lg flex items-center justify-center text-slate-400 hover:bg-rose-50 hover:text-rose-600" icon={<Trash2 size={16} />} onConfirm={() => { upd((c) => { c.exams = c.exams.filter((x) => x.id !== ex.id); }); notify('Prüfung gelöscht'); }}><span className="sr-only">Löschen</span></ActionButton>
                       </div>
                     )}
                   </th>
@@ -341,7 +379,10 @@ export function GradebookTab({ update, notify, course, pupils, readOnly }) {
                   <td className={`sticky left-0 z-10 px-4 py-1.5 font-medium text-slate-800 whitespace-nowrap ${i % 2 ? 'bg-slate-50' : 'bg-white'}`}>{p.name}</td>
                   {exams.map((ex) => (
                     <td key={ex.id} className="px-2 py-1.5">
-                      <GradeCell id={`${ex.id}__${p.id}`} disabled={readOnly} value={ex.grades[p.id] ?? null} onCommit={(v) => upd((c) => { const x = c.exams.find((e) => e.id === ex.id); if (x) x.grades[p.id] = v; })} />
+                      {ex.maxPoints > 0
+                        ? <PointsCell id={`${ex.id}__${p.id}`} disabled={readOnly} max={ex.maxPoints} points={(ex.points || {})[p.id] ?? null} grade={ex.grades[p.id] ?? null}
+                            onCommit={(v) => upd((c) => { const x = c.exams.find((e) => e.id === ex.id); if (!x) return; x.points = x.points || {}; if (v == null) { delete x.points[p.id]; x.grades[p.id] = null; } else { x.points[p.id] = v; x.grades[p.id] = L.gradeFromPoints(v, x.maxPoints, L.getKey(state.prefs)); } })} />
+                        : <GradeCell id={`${ex.id}__${p.id}`} disabled={readOnly} value={ex.grades[p.id] ?? null} onCommit={(v) => upd((c) => { const x = c.exams.find((e) => e.id === ex.id); if (x) x.grades[p.id] = v; })} />}
                     </td>
                   ))}
                   <td aria-hidden="true" />
@@ -660,7 +701,7 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
             {pupils.map((p) => (
               <li key={p.id} className="py-1.5 flex items-center gap-2">
                 <button className="flex-1 text-left min-h-[44px] font-medium hover:text-sky-800" onClick={() => openPupil(p.id)}>{p.name}</button>
-                {!ro && <ConfirmButton confirmText="Aus Kurs nehmen" className={btnGhost} icon={<UserMinus size={16} />} onConfirm={() => { upd((c) => { c.studentIds = c.studentIds.filter((x) => x !== p.id); if (c.draft) delete c.draft.entries[p.id]; }); notify(`${p.name} aus dem Kurs genommen`); }}><span className="sr-only">Aus Kurs nehmen</span></ConfirmButton>}
+                {!ro && <ActionButton className={btnGhost} icon={<UserMinus size={16} />} onConfirm={() => { upd((c) => { c.studentIds = c.studentIds.filter((x) => x !== p.id); if (c.draft) delete c.draft.entries[p.id]; }); notify(`${p.name} aus dem Kurs genommen`); }}><span className="sr-only">Aus Kurs nehmen</span></ActionButton>}
               </li>
             ))}
             {pupils.length === 0 && <li className="py-2 text-slate-500 text-sm">Noch keine Schüler.</li>}

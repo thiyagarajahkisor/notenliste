@@ -67,6 +67,11 @@ export function Modal({ open, onClose, title, children, footer, wide }) {
   );
 }
 
+// Knopf ohne Rückfrage: Fehler lassen sich über „Rückgängig“ in der Meldung zurücknehmen
+export function ActionButton({ children, onConfirm, className = btnDanger, icon, disabled }) {
+  return <button className={className} disabled={disabled} onClick={(e) => { e.stopPropagation(); onConfirm(); }}>{icon}{children}</button>;
+}
+
 export function ConfirmButton({ children, confirmText = 'Wirklich?', onConfirm, className = btnDanger, icon, disabled }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
