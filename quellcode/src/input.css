@@ -25,7 +25,8 @@ input[type="date"] { -webkit-appearance: none; appearance: none; }
   body > *:not(.print-sheet) { display: none !important; }
   body::before { display: none !important; }
   html, body { background: #fff !important; }
-  .print-sheet { display: block; color: #0f172a; font-size: 11pt; }
+  .print-sheet { display: block; color: #0f172a; font-size: 11pt; padding: 14mm; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
   .print-sheet .no-break { break-inside: avoid; }
-  @page { size: A4; margin: 14mm; }
+  /* Rand 0: Browser drucken dann keine Kopf-/Fußzeile (URL, Datum) */
+  @page { size: A4; margin: 0; }
 }
