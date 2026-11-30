@@ -19,3 +19,13 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .pop { animation: pop .35s ease-out }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 input[type="date"] { -webkit-appearance: none; appearance: none; }
+
+.print-sheet { display: none; }
+@media print {
+  body > *:not(.print-sheet) { display: none !important; }
+  body::before { display: none !important; }
+  html, body { background: #fff !important; }
+  .print-sheet { display: block; color: #0f172a; font-size: 11pt; }
+  .print-sheet .no-break { break-inside: avoid; }
+  @page { size: A4; margin: 14mm; }
+}

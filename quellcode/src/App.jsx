@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { createPortal } from 'react-dom';
 import {
   ClipboardCheck, BookOpen, BarChart3, Settings, Plus, Trash2, Pencil, Check, X, ChevronLeft, ChevronDown, Download, Upload,
   RotateCcw, Copy, AlertTriangle, ShieldCheck, FileJson, RefreshCw, Cloud, CloudOff, HardDrive, Archive, GraduationCap,
-  Search, FolderOpen, Layers, Smartphone, Loader2, FileSpreadsheet, SlidersHorizontal, LogIn, LogOut, MonitorDown, Share, MoreHorizontal, CalendarClock,
+  Search, FolderOpen, Layers, Smartphone, Loader2, FileSpreadsheet, SlidersHorizontal, LogIn, LogOut, MonitorDown, Share, MoreHorizontal, CalendarClock, Printer,
 } from 'lucide-react';
 import * as L from './logic.js';
 import { createSync } from './sync.js';
@@ -120,6 +121,21 @@ function App() {
     return () => clearTimeout(t);
   }, [state]);
   useEffect(() => { try { sessionStorage.setItem('notenliste.nav', JSON.stringify(nav)); } catch (e) { /* egal */ } }, [nav]);
+
+  // Automatisches Backup: einmal pro Woche nach einem erfolgreichen Abgleich eine Kopie in den Drive-Ordner
+  const autoBackupRef = useRef(false);
+  useEffect(() => {
+    if (sync.mode !== 'synced' || autoBackupRef.current) return;
+    const s = stateRef.current;
+    if (s.isDemo || !s.courses.length || !D.hasValidToken()) return;
+    const days = daysSince(s.prefs.lastBackup);
+    if (days != null && days < 7) return;
+    autoBackupRef.current = true;
+    D.writeBackup(JSON.stringify(s)).then(() => {
+      setState((x) => ({ ...x, prefs: { ...x.prefs, lastBackup: new Date().toISOString() } }));
+      notify('Wöchentliches Backup in Google Drive gespeichert', 'info');
+    }).catch(() => { autoBackupRef.current = false; });
+  }, [sync.mode, notify]);
 
   const update = useCallback((fn) => {
     undoRef.current = { prev: stateRef.current, at: Date.now() };
@@ -338,7 +354,7 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
           <button className={btnGhost} onClick={goSettings}>Zu den Einstellungen</button>
         </div>
       )}
-      {!state.isDemo && (backupDays == null || backupDays >= 30) && state.courses.length > 0 && (
+      {!state.isDemo && sync.mode !== 'synced' && (backupDays == null || backupDays >= 30) && state.courses.length > 0 && (
         <div className="rounded-2xl bg-amber-50 border border-amber-100 px-4 py-3 text-sm text-amber-900 flex flex-wrap items-center gap-2">
           <HardDrive size={18} /><span className="flex-1 min-w-[200px]">{backupDays == null ? 'Noch kein Backup gesichert.' : `Letztes Backup vor ${backupDays} Tagen.`} Ein Backup in Google Drive ist ein Knopfdruck.</span>
           <button className={btnGhost} onClick={goSettings}>Backup sichern</button>
@@ -554,6 +570,58 @@ function DevChart({ entries, live, subjects }) {
   );
 }
 
+// Druckansicht: ein Schülerbogen auf A4 (über „Drucken“ auch als PDF speicherbar)
+function PupilSheet({ state, pupil, hist, live, activeCourses, allSubjects, tagsById }) {
+  const trendTxt = { up: 'wird besser', flat: 'gleichbleibend', down: 'lässt nach' };
+  const bySubject = {};
+  hist.forEach((e) => { (bySubject[e.subject || '–'] = bySubject[e.subject || '–'] || []).push(e); });
+  return (
+    <div className="print-sheet">
+      <div className="flex items-center gap-3 border-b border-slate-300 pb-3 mb-4">
+        <img src="icons/logo.png" alt="" style={{ width: 48, height: 48 }} />
+        <div className="flex-1"><div className="text-xl font-semibold">Schülerbogen: {pupil.name}</div><div className="text-sm text-slate-600">Lernkompass · Stand {L.fmtDate(L.todayISO())}</div></div>
+      </div>
+      {activeCourses.map((c) => {
+        const r = L.computeStudent(pupil.id, c, tagsById);
+        return (
+          <div key={c.id} className="no-break mb-4">
+            <div className="font-semibold text-base mb-1">{c.name} {c.subject} {c.grade ? `· Klasse ${c.grade}` : ''} · {c.schoolYear}</div>
+            <table className="w-full text-sm border border-slate-300 border-collapse">
+              <tbody>
+                <tr className="border-b border-slate-200"><td className="p-1.5 w-1/2">Bewertete Stunden / gefehlt</td><td className="p-1.5">{r.lessonCount} / {r.missing}</td></tr>
+                <tr className="border-b border-slate-200"><td className="p-1.5">Sonstige Mitarbeit (SoMi)</td><td className="p-1.5">{L.fmtNum(r.somi)}</td></tr>
+                <tr className="border-b border-slate-200"><td className="p-1.5">Klassenarbeiten</td><td className="p-1.5">{L.fmtNum(r.kaAvg)}</td></tr>
+                <tr className="border-b border-slate-200"><td className="p-1.5 font-semibold">Gesamtschnitt</td><td className="p-1.5 font-semibold">{L.fmtNum(r.total)}{r.report ? ` (Zeugnis-Vorschlag ${r.report})` : ''}</td></tr>
+                <tr className="border-b border-slate-200"><td className="p-1.5">Tendenz</td><td className="p-1.5">{r.trend ? trendTxt[r.trend] : '–'}{r.kipp ? ' · Kipp-Kandidat' : ''}</td></tr>
+                <tr><td className="p-1.5 align-top">Beobachtungen</td><td className="p-1.5">{r.tagList.length ? r.tagList.map((t) => `${t.tag.label} (${t.n}×)`).join(', ') : '–'}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        );
+      })}
+      {hist.length + live.length > 0 && (
+        <div className="no-break mb-4">
+          <div className="font-semibold text-base mb-1">Entwicklung über die Halbjahre</div>
+          <DevChart entries={hist} live={live} subjects={allSubjects} />
+        </div>
+      )}
+      {Object.entries(bySubject).map(([subject, list]) => (
+        <div key={subject} className="no-break mb-4">
+          <div className="font-semibold text-base mb-1">{subject}: Zeugnisse und Klassenarbeiten</div>
+          <table className="w-full text-sm border border-slate-300 border-collapse">
+            <thead><tr className="bg-slate-100 text-left"><th className="p-1.5">Halbjahr</th><th className="p-1.5">Schuljahr</th><th className="p-1.5">Art</th><th className="p-1.5 text-right">Note</th></tr></thead>
+            <tbody>
+              {[...list].sort((a, b) => L.periodKey(a) - L.periodKey(b)).map((e) => (
+                <tr key={e.id} className="border-t border-slate-200"><td className="p-1.5">{L.periodLabel(e)}</td><td className="p-1.5">{e.schoolYear}</td><td className="p-1.5">{e.kind === 'zeugnis' ? 'Zeugnis' : e.title || 'Klassenarbeit'}</td><td className="p-1.5 text-right font-semibold">{L.fmtGrade(e.value)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCourse }) {
   const pupil = state.pupils.find((p) => p.id === pid);
   const [form, setForm] = useState(null);
@@ -569,6 +637,13 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
   const bySubject = {};
   hist.forEach((e) => { (bySubject[e.subject || '–'] = bySubject[e.subject || '–'] || []).push(e); });
 
+  const [printing, setPrinting] = useState(false);
+  const printSheet = () => {
+    setPrinting(true);
+    const done = () => { setPrinting(false); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => window.print(), 150);
+  };
   const saveEntry = (f) => {
     update((s) => {
       const list = (s.history[pid] = s.history[pid] || []);
@@ -583,7 +658,10 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
   return (
     <Modal open onClose={onClose} wide title={<span className="flex items-center gap-2"><FolderOpen size={20} className="text-slate-400" />Schülerakte {pupil.name}</span>}
       footer={<div className="flex flex-wrap gap-2 justify-between">
-        <button className={btnGhost} onClick={() => setRename(pupil.name)}><Pencil size={16} />Umbenennen</button>
+        <span className="flex flex-wrap gap-2">
+          <button className={btnGhost} onClick={() => setRename(pupil.name)}><Pencil size={16} />Umbenennen</button>
+          <button className={btnGhost} onClick={printSheet}><Printer size={16} />Schülerbogen (PDF)</button>
+        </span>
         <button className={btnPrimary} onClick={() => setForm({ kind: 'zeugnis', subject: activeCourses[0]?.subject || 'Mathematik', grade: 5, half: 2, schoolYear: L.shiftSchoolYear(L.currentSchoolYear(), -2), value: 3, title: '' })}><Plus size={18} />Altdaten nachtragen</button>
       </div>}>
       {rename != null && (
@@ -614,6 +692,7 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
       ) : <p className="text-sm text-slate-500 mb-3">Noch keine Zeugnis- oder KA-Noten in der Akte. Sie kommen beim Festschreiben eines Halbjahrs dazu oder über „Altdaten nachtragen“.</p>}
 
       {form && <EntryForm initial={form} onSave={saveEntry} onCancel={() => setForm(null)} />}
+      {printing && createPortal(<PupilSheet state={state} pupil={pupil} hist={hist} live={live} activeCourses={activeCourses} allSubjects={allSubjects} tagsById={tagsById} />, document.body)}
 
       {Object.entries(bySubject).map(([subject, list]) => {
         const sorted = [...list].sort((a, b) => L.periodKey(a) - L.periodKey(b) || (a.kind === b.kind ? String(a.date || '').localeCompare(String(b.date || '')) : a.kind === 'ka' ? -1 : 1));
@@ -849,7 +928,7 @@ function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefres
       .then((r) => {
         update((s) => { s.prefs.lastBackup = new Date().toISOString(); });
         setDrive({ busy: false, last: r, error: null });
-        notify('Backup in Google Drive gespeichert');
+        notify('Backup in Google Drive gespeichert', 'info');
       })
       .catch((e) => setDrive({ busy: false, last: null, error: e && e.code === 'not_ready' ? 'Melde dich zuerst oben mit Google an.' : `Backup fehlgeschlagen${e && e.message ? ': ' + e.message : ''}` }));
   };
@@ -913,6 +992,7 @@ function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefres
 
         <section className={`${card} p-4 sm:p-5`}>
           <h2 className="font-display text-lg font-semibold mb-1 flex items-center gap-2"><HardDrive size={20} className="text-sky-700" />Datensicherung</h2>
+          <p className="text-sm text-slate-600 mb-1">Bist du mit Google angemeldet, legt die App <b>einmal pro Woche automatisch</b> ein Backup im Drive-Ordner „Notenliste“ ab.</p>
           <p className="text-sm text-slate-600 mb-3">Letztes Backup: {state.prefs.lastBackup ? new Date(state.prefs.lastBackup).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : 'noch keins'}.</p>
           <button className={`${btnPrimary} w-full`} onClick={backupNow} disabled={drive.busy || !signedIn}>
             {drive.busy ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />}Backup in Google Drive sichern
