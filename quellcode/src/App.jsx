@@ -467,7 +467,7 @@ function DevChart({ entries, live, subjects }) {
           const ka = entries.filter((e) => e.kind === 'ka' && L.subjectKey(e.subject) === k && e.grade);
           return (
             <g key={k}>
-              {ka.map((e, i) => <circle key={i} cx={x(e.grade, e.half || 1) + ((i % 5) - 2) * 4} cy={y(e.value)} r="3" fill={col} opacity=".35"><title>{e.title}: {L.fmtNum(e.value, 1)}</title></circle>)}
+              {ka.map((e, i) => <circle key={i} cx={x(e.grade, e.half || 1) + ((i % 5) - 2) * 4} cy={y(e.value)} r="3" fill={col} opacity=".35"><title>{e.title}: {L.fmtGrade(e.value)}</title></circle>)}
               {z.length > 1 && <polyline points={z.map((e) => `${x(e.grade, e.half)},${y(e.value)}`).join(' ')} fill="none" stroke={col} strokeWidth="2.5" strokeLinejoin="round" />}
               {z.map((e, i) => <circle key={i} cx={x(e.grade, e.half)} cy={y(e.value)} r="5" fill="#fff" stroke={col} strokeWidth="2.5"><title>Zeugnis {L.periodLabel(e)}: {e.value}</title></circle>)}
               {lv.map((l, i) => <circle key={'l' + i} cx={x(l.grade, l.half)} cy={y(l.value)} r="5" fill={col} opacity=".55"><title>aktuell {L.fmtNum(l.value)}</title></circle>)}
@@ -558,7 +558,7 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
                       <td className="py-1.5 pr-3 tabular-nums font-medium">{L.periodLabel(e)}</td>
                       <td className="py-1.5 pr-3 text-slate-500 tabular-nums">{e.schoolYear}</td>
                       <td className="py-1.5 pr-3">{e.kind === 'zeugnis' ? <b>Zeugnis</b> : <span className="text-slate-700">{e.title || 'Klassenarbeit'}</span>}</td>
-                      <td className={`py-1.5 pr-3 text-right tabular-nums font-semibold ${gradeTone(e.value)}`}>{e.kind === 'zeugnis' ? e.value : L.fmtNum(e.value, 1)}</td>
+                      <td className={`py-1.5 pr-3 text-right tabular-nums font-semibold ${gradeTone(e.value)}`}>{L.fmtGrade(e.value)}</td>
                       <td className="py-1 text-right whitespace-nowrap">
                         <button className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-slate-400 hover:bg-slate-100" onClick={() => setForm(e)} aria-label="Bearbeiten"><Pencil size={15} /></button>
                         <ConfirmButton confirmText="" className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-slate-400 hover:bg-rose-50 hover:text-rose-600" icon={<Trash2 size={15} />} onConfirm={() => update((s) => { s.history[pid] = (s.history[pid] || []).filter((x) => x.id !== e.id); })}><span className="sr-only">Löschen</span></ConfirmButton>
@@ -578,7 +578,7 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
 
 function EntryForm({ initial, onSave, onCancel }) {
   const [f, setF] = useState(initial);
-  const [val, setVal] = useState(initial.kind === 'ka' ? L.fmtNum(initial.value, 1) : String(initial.value));
+  const [val, setVal] = useState(initial.value == null ? '' : L.fmtGrade(initial.value));
   const [err, setErr] = useState('');
   const submit = (e) => {
     e.preventDefault();

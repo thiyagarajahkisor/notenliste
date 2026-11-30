@@ -45,6 +45,17 @@ export const fmtDateShort = (s) => { if (!s) return ''; const [, m, d] = s.split
 export const weekday = (s) => (s ? ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][new Date(s + 'T12:00:00').getDay()] : '');
 export const fmtNum = (n, digits = 2) => (n == null || Number.isNaN(n) ? '–' : n.toFixed(digits).replace('.', ','));
 
+// Einzelnote so anzeigen, wie sie eingetippt wurde: 1,7 -> 2+, 3,3 -> 3-, 2,0 -> 2, sonst mit Komma
+export function fmtGrade(v) {
+  if (v == null || Number.isNaN(v)) return '–';
+  const r = Math.round(v * 10) / 10;
+  const f = Math.floor(r + 1e-9), d = Math.round((r - f) * 10);
+  if (d === 0) return String(f);
+  if (d === 7 && f + 1 <= 6) return `${f + 1}+`;
+  if (d === 3) return `${f}-`;
+  return r.toFixed(1).replace('.', ',');
+}
+
 export function parseGrade(raw) {
   if (raw == null) return { ok: true, value: null };
   const s = String(raw).trim().replace(/\s+/g, '').replace('–', '-').replace(',', '.');

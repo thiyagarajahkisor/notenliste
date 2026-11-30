@@ -214,15 +214,15 @@ function GradeSheet({ student, entry, tags, onClose, onChange, onPrev, onNext, p
 /* ---------- Notenbuch ---------- */
 
 function GradeCell({ value, onCommit, id, disabled }) {
-  const [text, setText] = useState(value == null ? '' : L.fmtNum(value, 1));
+  const [text, setText] = useState(value == null ? '' : L.fmtGrade(value));
   const [bad, setBad] = useState(false);
-  useEffect(() => { setText(value == null ? '' : L.fmtNum(value, 1)); setBad(false); }, [value]);
+  useEffect(() => { setText(value == null ? '' : L.fmtGrade(value)); setBad(false); }, [value]);
   const commit = () => {
     const r = L.parseGrade(text);
     if (!r.ok) { setBad(true); return; }
     setBad(false);
     if (r.value !== value) onCommit(r.value);
-    setText(r.value == null ? '' : L.fmtNum(r.value, 1));
+    setText(r.value == null ? '' : L.fmtGrade(r.value));
   };
   return (
     <input id={id} inputMode="decimal" autoComplete="off" value={text} placeholder="–" disabled={disabled}
@@ -236,7 +236,7 @@ function GradeCell({ value, onCommit, id, disabled }) {
         }
       }}
       data-col={id.split('__')[0]}
-      title={bad ? 'Bitte eine Note von 1,0 bis 6,0 eingeben (auch 2+ oder 2-)' : 'Note 1,0–6,0, auch 2+ / 2-; leer = nicht mitgeschrieben'}
+      title={bad ? 'Bitte eine Note von 1 bis 6 eingeben, auch 2+ oder 2-' : 'Note 1 bis 6, auch 2+ oder 2-; leer = nicht mitgeschrieben'}
       className={`w-[72px] min-h-[44px] rounded-lg border text-center font-semibold tabular-nums focus:outline-none focus:ring-4 disabled:bg-transparent disabled:border-transparent ${bad ? 'border-rose-400 bg-rose-50 text-rose-700 focus:ring-rose-100' : `border-slate-200 bg-white ${gradeTone(value)} focus:ring-sky-100 focus:border-sky-400`}`} />
   );
 }
@@ -525,7 +525,7 @@ function StudentDetail({ pid, onClose, rows, course, tagsById, openPupil }) {
                 <div className="flex items-center gap-3 mt-0.5">
                   <span className={`h-9 min-w-[36px] px-1.5 rounded-lg flex items-center justify-center text-[11px] font-bold ${it.x.type === 'KA' ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'}`}>{it.x.type}</span>
                   <div className="text-slate-700 flex-1 min-w-0">{it.x.title} <span className="text-xs text-slate-400">×{L.fmtNum(it.x.weight, it.x.weight % 1 ? 1 : 0)}</span></div>
-                  <span className={`font-display text-lg font-semibold tabular-nums ${gradeTone(it.v)}`}>{it.v == null ? 'nicht mitgeschrieben' : L.fmtNum(it.v, 1)}</span>
+                  <span className={`font-display text-lg font-semibold tabular-nums ${gradeTone(it.v)}`}>{it.v == null ? 'nicht mitgeschrieben' : L.fmtGrade(it.v)}</span>
                 </div>
               )}
             </li>
