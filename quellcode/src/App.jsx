@@ -592,7 +592,7 @@ function PupilSheet({ state, pupil, hist, live, activeCourses, allSubjects, tags
                 <tr className="border-b border-slate-200"><td className="p-1.5">Sonstige Mitarbeit (SoMi)</td><td className="p-1.5">{L.fmtNum(r.somi)}</td></tr>
                 <tr className="border-b border-slate-200"><td className="p-1.5">Klassenarbeiten</td><td className="p-1.5">{L.fmtNum(r.kaAvg)}</td></tr>
                 <tr className="border-b border-slate-200"><td className="p-1.5 font-semibold">Gesamtschnitt</td><td className="p-1.5 font-semibold">{L.fmtNum(r.total)}{r.report ? ` (Zeugnis-Vorschlag ${r.report})` : ''}</td></tr>
-                <tr className="border-b border-slate-200"><td className="p-1.5">Tendenz</td><td className="p-1.5">{r.trend ? trendTxt[r.trend] : '–'}{r.kipp ? ' · Kipp-Kandidat' : ''}</td></tr>
+                <tr className="border-b border-slate-200"><td className="p-1.5">Tendenz</td><td className="p-1.5">{r.trend ? trendTxt[r.trend] : '–'}{r.kipp ? ' · Wackel-Kandidat' : ''}</td></tr>
                 <tr><td className="p-1.5 align-top">Beobachtungen</td><td className="p-1.5">{r.tagList.length ? r.tagList.map((t) => `${t.tag.label} (${t.n}×)`).join(', ') : '–'}</td></tr>
               </tbody>
             </table>

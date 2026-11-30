@@ -606,7 +606,7 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
       </section>
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className={`${card} p-4`}><div className={label}>Kursschnitt</div><div className={`font-display text-3xl font-semibold tabular-nums ${gradeTone(classAvg)}`}>{L.fmtNum(classAvg)}</div></div>
-        <div className={`${card} p-4`}><div className={label}>Kipp-Kandidaten<Help label="Was ist ein Kipp-Kandidat?">Der Gesamtschnitt liegt zwischen x,40 und x,60, also nah an der Grenze zwischen zwei Noten. Hier entscheidest du mit Blick auf die Tendenz.</Help></div><div className="font-display text-3xl font-semibold tabular-nums text-amber-700">{kippCount}</div></div>
+        <div className={`${card} p-4`}><div className={label}>Wackel-Kandidaten<Help label="Was ist ein Wackel-Kandidat?">Der Gesamtschnitt liegt zwischen x,40 und x,60, also nah an der Grenze zwischen zwei Noten. Hier entscheidest du mit Blick auf die Tendenz.</Help></div><div className="font-display text-3xl font-semibold tabular-nums text-amber-700">{kippCount}</div></div>
         <div className={`${card} p-4 col-span-2`}>
           <div className={label}>Verteilung Zeugnis-Vorschlag</div>
           <div className="flex items-end gap-2 h-[52px]">
@@ -638,7 +638,7 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
                 <td className="px-4 py-2.5">
                   <div className="flex items-center gap-2 min-h-[32px]">
                     <span className="font-semibold text-slate-800 whitespace-nowrap">{pupil.name}</span>
-                    {r.kipp && <span className="rounded-full bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">Kipp-Kandidat</span>}
+                    {r.kipp && <span className="rounded-full bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">Wackel-Kandidat</span>}
                   </div>
                   <div className="text-[11px] text-slate-400 tabular-nums">{r.lessonCount} Std. Ø {L.fmtNum(r.lessonAvg)} · LZK Ø {L.fmtNum(r.lzkAvg)}{r.missing ? ` · ${r.missing}× gefehlt` : ''}</div>
                 </td>
@@ -663,7 +663,7 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
         <span className="inline-flex items-center gap-1"><TrendingUp size={14} className="text-emerald-700" />steigend</span>
         <span className="inline-flex items-center gap-1"><ArrowRight size={14} className="text-slate-400" />konstant</span>
         <span className="inline-flex items-center gap-1"><TrendingDown size={14} className="text-rose-600" />fallend</span>
-        <span>Tendenz: erste gegen zweite Hälfte der Stundenbewertungen. Kipp-Kandidat: Gesamtschnitt bei x,40 bis x,60.</span>
+        <span>Tendenz: erste gegen zweite Hälfte der Stundenbewertungen. Wackel-Kandidat: Gesamtschnitt bei x,40 bis x,60.</span>
       </p>
       {detail && <StudentDetail pid={detail} onClose={() => setDetail(null)} rows={rows} course={course} tagsById={tagsById} openPupil={openPupil} />}
     </div>
@@ -688,7 +688,7 @@ function StudentDetail({ pid, onClose, rows, course, tagsById, openPupil }) {
         ))}
         <div className={`rounded-xl px-3 py-2 ${r.kipp ? 'bg-amber-50' : 'bg-sky-50'}`}><div className="text-[11px] uppercase tracking-wider text-slate-500">Zeugnis</div><div className="font-display text-xl font-semibold text-slate-900 flex items-center gap-2">{r.report ?? '–'}<TrendIcon trend={r.trend} /></div></div>
       </div>
-      {r.kipp && <p className="mt-2 text-sm text-amber-800 flex items-center gap-1.5"><AlertTriangle size={16} />Kipp-Kandidat: Der Schnitt liegt nah an der Grenze. Hier lohnt der Blick auf die Tendenz.</p>}
+      {r.kipp && <p className="mt-2 text-sm text-amber-800 flex items-center gap-1.5"><AlertTriangle size={16} />Wackel-Kandidat: Der Schnitt liegt nah an der Grenze. Hier lohnt der Blick auf die Tendenz.</p>}
       {r.tagList.length > 0 && <div className="mt-4"><div className={label}>Baustein-Bilanz</div><div className="flex flex-wrap gap-1.5">{r.tagList.map((t) => <TagPill key={t.tag.id} tag={t.tag} n={t.n} />)}</div></div>}
       <div className="mt-5">
         <div className={label}>Chronologie</div>
