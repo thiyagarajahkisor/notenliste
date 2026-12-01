@@ -336,7 +336,7 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-semibold text-slate-900">Meine Kurse</h1>
-          <p className="text-slate-500 text-sm">Schuljahr {L.currentSchoolYear()} · Kurs antippen zum Öffnen, <MoreHorizontal size={16} className="inline -mt-0.5" /> für Schuljahr abschließen oder Löschen.</p>
+          <p className="text-slate-500 text-sm">Schuljahr {L.currentSchoolYear()} · Kurs antippen zum Öffnen, <MoreHorizontal size={16} className="inline -mt-0.5" /> zum Ändern oder Löschen.</p>
         </div>
         <button className={btnPrimary} onClick={() => setCreating(true)}><Plus size={18} />Neuer Kurs</button>
       </div>

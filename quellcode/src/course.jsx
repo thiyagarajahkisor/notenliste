@@ -874,25 +874,27 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start [&>*]:min-w-0">
         <section className={`${card} p-4 sm:p-5`}>
-          <h2 className="font-display text-lg font-semibold mb-1">Halbjahr &amp; Schuljahresende</h2>
-          <p className="text-sm text-slate-500 mb-4">Schreibt die Zeugnisnoten (Vorschlag, anpassbar) und alle KA-Noten in die Schülerakten. Das ist die Grundlage für die langfristige Entwicklung und die E/G-Einstufung.</p>
-          <div className="space-y-2">
-            {[1, 2].map((h) => (
-              <div key={h} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-100 px-3 py-2">
-                <div className="flex-1 min-w-[160px]">
-                  <div className="font-semibold">{h === 1 ? '1. Halbjahr' : '2. Halbjahr (Jahreszeugnis)'}</div>
-                  <div className="text-xs text-slate-500">{course.finalized && course.finalized[h] ? 'festgeschrieben, erneut möglich' : 'noch offen'}</div>
-                </div>
-                {course.finalized && course.finalized[h] && <span className="rounded-full bg-emerald-50 text-emerald-800 px-2 py-0.5 text-xs font-semibold"><Check size={12} className="inline -mt-0.5" /> erledigt</span>}
-                <button className={btnGhost} disabled={ro || !pupils.length} onClick={() => setFinalize(h)}>Noten festschreiben</button>
+          <h2 className="font-display text-lg font-semibold mb-1">Zeugnisse</h2>
+          <p className="text-sm text-slate-500 mb-4">Zwei Schritte pro Schuljahr. Die App schlägt die Noten vor, du kannst jede ändern. Alles landet in den Schülerakten.</p>
+          <ol className="space-y-2">
+            <li className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-100 px-3 py-3">
+              <span className="h-8 w-8 shrink-0 rounded-full bg-sky-50 text-sky-800 font-semibold flex items-center justify-center">1</span>
+              <div className="flex-1 min-w-[160px]">
+                <div className="font-semibold">Halbjahreszeugnis</div>
+                <div className="text-xs text-slate-500">Im Januar: Zeugnisnoten prüfen und speichern.</div>
               </div>
-            ))}
-          </div>
-          <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap gap-2">
-            {!ro && <button className={btnGhost} onClick={() => setMenu('archive')}><Archive size={18} />Schuljahr abschließen</button>}
-            <button className={btnDanger} onClick={() => setMenu('delete')}><Trash2 size={18} />Kurs löschen</button>
-          </div>
-          <p className="mt-2 text-xs text-slate-500"><b>Schuljahr abschließen</b>: Zeugnisnoten speichern, der Kurs wandert auf der Startseite zu „Frühere Schuljahre“. Alle Noten bleiben. <b>Löschen</b> entfernt den Kurs mit allen Noten für immer.</p>
+              {course.finalized && course.finalized[1] && <span className="rounded-full bg-emerald-50 text-emerald-800 px-2 py-0.5 text-xs font-semibold"><Check size={12} className="inline -mt-0.5" /> gespeichert</span>}
+              <button className={btnGhost} disabled={ro || !pupils.length} onClick={() => setFinalize(1)}>{course.finalized && course.finalized[1] ? 'Ändern' : 'Noten speichern'}</button>
+            </li>
+            <li className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-100 px-3 py-3">
+              <span className="h-8 w-8 shrink-0 rounded-full bg-sky-50 text-sky-800 font-semibold flex items-center justify-center">2</span>
+              <div className="flex-1 min-w-[160px]">
+                <div className="font-semibold">Schuljahresende</div>
+                <div className="text-xs text-slate-500">Im Sommer: Jahreszeugnis speichern. Danach wandert der Kurs zu „Frühere Schuljahre“ und du kannst den Kurs fürs nächste Jahr anlegen.</div>
+              </div>
+              {!ro && <button className={btnGhost} onClick={() => setMenu('archive')}><Archive size={18} />Schuljahr abschließen</button>}
+            </li>
+          </ol>
         </section>
 
         <section className={`${card} p-4 sm:p-5`}>
@@ -1006,9 +1008,7 @@ export function CourseMenu({ state, update, notify, course, tagsById, start = 'm
         <div className="space-y-2">
           {onOpen && <Option icon={<FolderOpen size={20} />} title="Kurs öffnen" text="Stunden bewerten und Noten ansehen" onClick={() => { onClose(); onOpen(); }} />}
           {!course.archived && <Option icon={<Pencil size={20} />} title="Name und Stundenplan ändern" text="Kursdaten bearbeiten, Unterrichtszeiten eintragen" onClick={() => setStep('edit')} />}
-          {!course.archived
-            ? <Option icon={<Archive size={20} />} title="Schuljahr abschließen" text="Am Schuljahresende: Zeugnisnoten speichern. Alle Noten bleiben erhalten." onClick={() => (needsYearEnd(course) ? setStep('finalize') : setStep('archive'))} />
-            : <Option icon={<ArchiveRestore size={20} />} title="Wieder öffnen" text="Falls du ihn aus Versehen abgeschlossen hast. Er steht dann wieder oben bei deinen Kursen." onClick={() => { update((s) => L.restoreCourse(s, course.id)); notify(`${title} ist wieder auf der Startseite`); onClose(); }} />}
+          {course.archived && <Option icon={<ArchiveRestore size={20} />} title="Wieder öffnen" text="Falls du ihn aus Versehen abgeschlossen hast. Er steht dann wieder oben bei deinen Kursen." onClick={() => { update((s) => L.restoreCourse(s, course.id)); notify(`${title} ist wieder auf der Startseite`); onClose(); }} />}
           <Option danger icon={<Trash2 size={20} />} title="Kurs löschen" text="Entfernt den Kurs mit allen Noten für immer." onClick={() => setStep('delete')} />
         </div>
       )}
@@ -1080,7 +1080,7 @@ export function CourseMenu({ state, update, notify, course, tagsById, start = 'm
             <p className="font-semibold mb-1">Wirklich löschen?</p>
             <p className="text-sm">Der Kurs verschwindet mit allen Stunden, Klassenarbeiten und Zeugnisnoten. Schüler, die in keinem anderen Kurs sind, werden mit entfernt. Das lässt sich nicht rückgängig machen.</p>
           </div>
-          {!course.archived && course.lessons.length + course.exams.length > 0 && <p className="text-sm text-slate-600">Tipp: Am Schuljahresende besser <b>Schuljahr abschließen</b>. Dann bleiben die Noten erhalten.</p>}
+          {!course.archived && course.lessons.length + course.exams.length > 0 && <p className="text-sm text-slate-600">Tipp: Am Schuljahresende besser den Kurs öffnen und unter „Kurs verwalten“ auf <b>Schuljahr abschließen</b> tippen. Dann bleiben die Noten erhalten.</p>}
           <div className="flex flex-wrap gap-2 justify-end">
             <button className={btnGhost} onClick={() => (start === 'menu' ? setStep('menu') : onClose())}>Abbrechen</button>
             <button className={`${btn} bg-rose-600 text-white hover:bg-rose-700`} onClick={del}><Trash2 size={18} />Ja, endgültig löschen</button>
