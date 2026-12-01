@@ -859,7 +859,7 @@ function EGView({ state, update, tagsById, openPupil, offer }) {
             <GradeInput ariaLabel="G-Kurs ab" value={prefs.egUpper} onCommit={(v) => setP('egUpper', v)} />
           </div>
         </div>
-        <label className="flex items-center gap-3 min-h-[44px] self-end"><input type="checkbox" className="h-5 w-5 accent-sky-800" checked={prefs.eg7double} onChange={(e) => setP('eg7double', e.target.checked)} />Klasse {maxGrade} doppelt gewichten</label>
+        <label className="flex items-center gap-3 min-h-[44px] self-end"><input type="checkbox" className="h-5 w-5 accent-sky-800" checked={prefs.eg7double} onChange={(e) => setP('eg7double', e.target.checked)} /><span>Aktuelles Schuljahr (Klasse {maxGrade}) zählt doppelt<span className="block text-xs text-slate-500">Die neuesten Noten sagen am meisten über das Kind aus.</span></span></label>
         <p className="sm:col-span-2 lg:col-span-3 text-xs text-slate-500 leading-relaxed">Wert = Mittel aus Zeugnis-Schnitt und KA-Schnitt (Klasse 5 bis {maxGrade}). Solange das Zeugnis des laufenden Halbjahrs noch nicht gespeichert ist, zählt der aktuelle Gesamtschnitt wie eine Zeugnisnote. Entwicklung = Trend der Zeugnisnoten. Der Vorschlag ist eine Gesprächsgrundlage, die Entscheidung trifft die Zeugniskonferenz nach den Vorgaben deiner Schule.</p>
       </section>
 
