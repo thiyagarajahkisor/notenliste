@@ -124,7 +124,7 @@ export function LessonTab({ state, update, notify, course, pupils, tagsById, goT
       c.studentIds.forEach((id) => { entries[id] = d.entries[id] || L.emptyEntry(); });
       const lesson = { id: d.id || L.uid(), date: d.date, topic: (d.topic || '').trim(), entries };
       const i = c.lessons.findIndex((l) => l.id === lesson.id);
-      if (i >= 0) c.lessons[i] = lesson; else c.lessons.push(lesson);
+      if (i >= 0) c.lessons[i] = { ...lesson, half: L.itemHalf(c.lessons[i]) }; else c.lessons.push({ ...lesson, half: L.courseHalf(c) });
       c.draft = null;
     });
     setJustSaved(true);
@@ -469,15 +469,26 @@ function PointsCell({ points, grade, max, onCommit, id, disabled }) {
   );
 }
 
-export function GradebookTab({ state, update, notify, course, pupils, readOnly }) {
+// Umschalter 1./2. Halbjahr, erst sichtbar, wenn das Halbjahreszeugnis gespeichert ist
+export function HalfSwitch({ course, half, setHalf }) {
+  if (!(course.finalized && course.finalized[1])) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Segmented value={String(half)} onChange={(v) => setHalf(Number(v))} options={[['1', '1. Halbjahr'], ['2', '2. Halbjahr']]} />
+      <span className="text-sm text-slate-500">{half === 1 ? 'Abgeschlossen. Die Zeugnisnoten sind gespeichert.' : 'Hier zählen nur Noten aus dem 2. Halbjahr.'}</span>
+    </div>
+  );
+}
+
+export function GradebookTab({ state, update, notify, course, pupils, readOnly, half = L.courseHalf(course), setHalf }) {
   const [form, setForm] = useState(null);
   const upd = useCourseUpdate(update, course);
-  const exams = [...course.exams].sort((a, b) => (a.type === b.type ? (a.date < b.date ? -1 : 1) : a.type === 'KA' ? -1 : 1));
+  const exams = [...L.inHalf(course.exams, half)].sort((a, b) => (a.type === b.type ? (a.date < b.date ? -1 : 1) : a.type === 'KA' ? -1 : 1));
   const saveExam = (ex) => {
     upd((c) => {
       const i = c.exams.findIndex((x) => x.id === ex.id);
       if (i >= 0) c.exams[i] = { ...c.exams[i], title: ex.title, type: ex.type, date: ex.date, weight: ex.weight, maxPoints: ex.maxPoints, deficit: ex.deficit, points: c.exams[i].points || {} };
-      else c.exams.push({ ...ex, id: L.uid(), grades: {}, points: {} });
+      else c.exams.push({ ...ex, id: L.uid(), grades: {}, points: {}, half });
     }, (s) => L.recomputePointExams(s, course.id));
     notify(ex.id ? 'Prüfung aktualisiert' : `${ex.type === 'KA' ? 'Klassenarbeit' : 'LZK'} angelegt`);
     setForm(null);
@@ -495,6 +506,7 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly }
         </div>
         {!form && !readOnly && <button className={btnPrimary} onClick={() => setForm({ id: null, title: '', type: L.hasKA(course) ? 'KA' : 'LZK', date: L.todayISO(), weight: 1 })}><Plus size={18} />Neue Prüfung</button>}
       </div>
+      {setHalf && <HalfSwitch course={course} half={half} setHalf={(h) => { setForm(null); setHalf(h); }} />}
       {form && <ExamForm initial={form} prefs={state.prefs} course={course} onSave={saveExam} onCancel={() => setForm(null)} />}
       {exams.length === 0 && !form ? (
         <EmptyState icon={<BookOpen />} title="Noch keine Prüfung" text="Lege eine Klassenarbeit oder Lernzielkontrolle an und trage die Noten direkt in die Tabelle ein." />
@@ -571,12 +583,12 @@ function ShareSlider({ id, title, left, right, value, onChange, disabled, help }
   );
 }
 
-export const useRows = (course, pupils, tagsById) => useMemo(() => pupils.map((pupil) => ({ pupil, r: L.computeStudent(pupil.id, course, tagsById) })), [course, pupils, tagsById]);
+export const useRows = (course, pupils, tagsById, half) => useMemo(() => pupils.map((pupil) => ({ pupil, r: L.computeStudent(pupil.id, course, tagsById, half) })), [course, pupils, tagsById, half]);
 
-export function DashboardTab({ state, update, course, pupils, tagsById, offer, openPupil, readOnly }) {
+export function DashboardTab({ state, update, course, pupils, tagsById, offer, openPupil, readOnly, half = L.courseHalf(course), setHalf }) {
   const [detail, setDetail] = useState(null);
   const [sort, setSort] = useState('name');
-  const rows = useRows(course, pupils, tagsById);
+  const rows = useRows(course, pupils, tagsById, half);
   const upd = useCourseUpdate(update, course);
   const settings = course.settings || L.defaultSettings(course.subject);
   const setS = (k, v) => upd((c) => { c.settings = { ...(c.settings || L.defaultSettings(c.subject)), [k]: v }; });
@@ -599,6 +611,7 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
         </div>
         <button className={btnGhost} onClick={() => offer(csvName, L.buildCSV(sorted))}><FileSpreadsheet size={18} />CSV für Excel</button>
       </div>
+      {setHalf && <HalfSwitch course={course} half={half} setHalf={setHalf} />}
       <section className={`${card} p-4 sm:p-5`}>
         <h2 className="font-display text-lg font-semibold mb-2">So entsteht die Gesamtnote</h2>
         <div className="flex h-10 w-full overflow-hidden rounded-xl text-xs font-semibold" aria-label="Anteile an der Gesamtnote">
@@ -674,18 +687,18 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
         <span className="inline-flex items-center gap-1"><TrendingDown size={14} className="text-rose-600" />fallend</span>
         <span>Tendenz: erste gegen zweite Hälfte der Stundenbewertungen. Wackel-Kandidat: Gesamtschnitt bei x,40 bis x,60.</span>
       </p>
-      {detail && <StudentDetail pid={detail} onClose={() => setDetail(null)} rows={rows} course={course} tagsById={tagsById} openPupil={openPupil} />}
+      {detail && <StudentDetail pid={detail} onClose={() => setDetail(null)} rows={rows} course={course} tagsById={tagsById} openPupil={openPupil} half={half} />}
     </div>
   );
 }
 
-function StudentDetail({ pid, onClose, rows, course, tagsById, openPupil }) {
+function StudentDetail({ pid, onClose, rows, course, tagsById, openPupil, half }) {
   const row = rows.find((x) => x.pupil.id === pid);
   if (!row) return null;
   const { pupil, r } = row;
   const items = [
-    ...course.lessons.filter((l) => l.entries[pid]).map((l) => ({ kind: 'lesson', date: l.date, l, e: l.entries[pid] })),
-    ...course.exams.map((x) => ({ kind: 'exam', date: x.date, x, v: x.grades[pid] ?? null })),
+    ...L.inHalf(course.lessons, half).filter((l) => l.entries[pid]).map((l) => ({ kind: 'lesson', date: l.date, l, e: l.entries[pid] })),
+    ...L.inHalf(course.exams, half).map((x) => ({ kind: 'exam', date: x.date, x, v: x.grades[pid] ?? null })),
   ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   const stats = [['Stunden Ø', r.lessonAvg], ['LZK Ø', r.lzkAvg], ['SoMi', r.somi], ['Schriftlich', r.kaAvg], ['Gesamt', r.total]];
   return (
@@ -889,7 +902,7 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
               <span className="h-8 w-8 shrink-0 rounded-full bg-sky-50 text-sky-800 font-semibold flex items-center justify-center">1</span>
               <div className="flex-1 min-w-[160px]">
                 <div className="font-semibold">Halbjahreszeugnis</div>
-                <div className="text-xs text-slate-500">Im Januar: Zeugnisnoten prüfen und speichern.</div>
+                <div className="text-xs text-slate-500">Im Januar: Zeugnisnoten prüfen und speichern. Danach zählen neue Noten fürs 2. Halbjahr.</div>
               </div>
               {course.finalized && course.finalized[1] && <span className="rounded-full bg-emerald-50 text-emerald-800 px-2 py-0.5 text-xs font-semibold"><Check size={12} className="inline -mt-0.5" /> gespeichert</span>}
               <button className={btnGhost} disabled={ro || !pupils.length} onClick={() => setFinalize(1)}>{course.finalized && course.finalized[1] ? 'Ändern' : 'Noten speichern'}</button>
@@ -898,7 +911,7 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
               <span className="h-8 w-8 shrink-0 rounded-full bg-sky-50 text-sky-800 font-semibold flex items-center justify-center">2</span>
               <div className="flex-1 min-w-[160px]">
                 <div className="font-semibold">Schuljahresende</div>
-                <div className="text-xs text-slate-500">Im Sommer: Jahreszeugnis speichern. Danach wandert der Kurs zu „Frühere Schuljahre“ und du kannst den Kurs fürs nächste Jahr anlegen.</div>
+                <div className="text-xs text-slate-500">Im Sommer: Jahreszeugnis aus den Noten des 2. Halbjahrs speichern. Danach wandert der Kurs zu „Frühere Schuljahre“ und du kannst den Kurs fürs nächste Jahr anlegen.</div>
               </div>
               {!ro && <button className={btnGhost} onClick={() => setMenu('archive')}><Archive size={18} />Schuljahr abschließen</button>}
             </li>
@@ -1101,11 +1114,13 @@ export function CourseMenu({ state, update, notify, course, tagsById, start = 'm
 }
 
 function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfirm, archiveMode }) {
+  // Jahreszeugnis ohne gespeichertes Halbjahreszeugnis: alle Noten des Kurses zählen
+  const calcHalf = half === 2 && !(course.finalized && course.finalized[1]) ? null : half;
   const [finals, setFinals] = useState(() => {
     const o = {};
     pupils.forEach((p) => {
       const prev = (state.history[p.id] || []).find((e) => e.id === `${p.id}_${course.id}_z${half}`);
-      o[p.id] = prev ? prev.value : L.computeStudent(p.id, course, tagsById).report;
+      o[p.id] = prev ? prev.value : L.computeStudent(p.id, course, tagsById, calcHalf).report;
     });
     return o;
   });
@@ -1119,17 +1134,17 @@ function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfi
       </div>}>
       {archiveMode ? (
         <div className="text-sm text-slate-600 mb-3 space-y-1">
-          <p><b>Schritt 1:</b> Prüfe rechts die Zeugnisnoten. Die App schlägt den gerundeten Schnitt vor, du kannst jede Note ändern. „keine“ heißt: Für diesen Schüler wird keine Zeugnisnote gespeichert.</p>
+          <p><b>Schritt 1:</b> Prüfe rechts die Zeugnisnoten. Die App schlägt den gerundeten Schnitt{calcHalf === 2 ? ' aus dem 2. Halbjahr' : ''} vor, du kannst jede Note ändern. „keine“ heißt: Für diesen Schüler wird keine Zeugnisnote gespeichert.</p>
           <p><b>Schritt 2:</b> Tippe auf „Speichern &amp; abschließen“. Zeugnisnoten und Klassenarbeiten kommen in die Schülerakten, der Kurs wandert zu „Frühere Schuljahre“.</p>
           {course.draft && <p className="text-amber-700">Die offene Stunde wird dabei verworfen.</p>}
         </div>
-      ) : <p className="text-sm text-slate-600 mb-3">Rechts steht die Zeugnisnote, die gespeichert wird. Die App schlägt den gerundeten Schnitt vor, du kannst jede Note ändern. Die Klassenarbeitsnoten kommen automatisch mit in die Schülerakten.</p>}
+      ) : <p className="text-sm text-slate-600 mb-3">Rechts steht die Zeugnisnote, die gespeichert wird. Die App schlägt den gerundeten Schnitt aus dem 1. Halbjahr vor, du kannst jede Note ändern. Die Klassenarbeitsnoten kommen automatisch mit in die Schülerakten. Alles, was du danach einträgst, zählt fürs 2. Halbjahr.</p>}
       <div className="flex items-center gap-3 pb-1 border-b border-slate-200 text-xs font-semibold text-slate-500">
         <span className="flex-1">Schüler</span><span className="w-28 text-right">Berechneter Schnitt</span><span className="w-20 text-center">Zeugnisnote</span>
       </div>
       <ul className="divide-y divide-slate-100">
         {pupils.map((p) => {
-          const r = L.computeStudent(p.id, course, tagsById);
+          const r = L.computeStudent(p.id, course, tagsById, calcHalf);
           return (
             <li key={p.id} className="py-2 flex items-center gap-3">
               <span className="flex-1 font-medium min-w-0 truncate">{p.name}</span>

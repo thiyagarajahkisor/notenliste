@@ -345,6 +345,13 @@ export function normalize(s) {
     recomputePointExams(out);
   }
   out.prefs.lehrplan = 1;
+  // Halbjahr nachtragen: offene Kurse → alles ins 1. Halbjahr; ganz abgeschlossene Kurse → nach Datum
+  out.courses.forEach((c) => {
+    const byDate = c.finalized && c.finalized[1] && c.finalized[2];
+    const fix = (x) => (x.half === 1 || x.half === 2 ? x : { ...x, half: byDate ? halfOfDate(x.date) : 1 });
+    if ((c.lessons || []).some((x) => x.half !== 1 && x.half !== 2)) c.lessons = c.lessons.map(fix);
+    if ((c.exams || []).some((x) => x.half !== 1 && x.half !== 2)) c.exams = c.exams.map(fix);
+  });
   return out;
 }
 
@@ -412,9 +419,16 @@ export const isKipp = (v) => {
   return f >= 40 && f <= 60;
 };
 
-export function computeStudent(pid, course, tagsById) {
+// Halbjahre: Jede Stunde und jede Prüfung gehört zu einem Halbjahr (x.half). Bis das Halbjahreszeugnis
+// gespeichert ist, landet alles Neue im 1., danach im 2. Halbjahr. Gerechnet wird je Halbjahr getrennt.
+export const courseHalf = (course) => (course && course.finalized && course.finalized[1] ? 2 : 1);
+export const itemHalf = (x) => (Number(x && x.half) === 2 ? 2 : 1);
+export const inHalf = (list, half) => (half ? (list || []).filter((x) => itemHalf(x) === half) : list || []);
+
+export function computeStudent(pid, course, tagsById, half = courseHalf(course)) {
   const settings = course.settings || defaultSettings(course.subject);
-  const sorted = [...course.lessons].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const exams = inHalf(course.exams, half);
+  const sorted = [...inHalf(course.lessons, half)].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const lessonVals = [];
   let missing = 0;
   const tagCount = {};
@@ -427,8 +441,8 @@ export function computeStudent(pid, course, tagsById) {
     (e.tags || []).forEach((t) => { if (tagsById[t]) tagCount[t] = (tagCount[t] || 0) + 1; });
   });
   const lessonAvg = lessonVals.length ? lessonVals.reduce((a, b) => a + b, 0) / lessonVals.length : null;
-  const kaAvg = wavg(course.exams.filter((x) => x.type === 'KA').map((x) => [x.grades[pid], Number(x.weight) || 0]));
-  const lzkAvg = wavg(course.exams.filter((x) => x.type === 'LZK').map((x) => [x.grades[pid], Number(x.weight) || 0]));
+  const kaAvg = wavg(exams.filter((x) => x.type === 'KA').map((x) => [x.grades[pid], Number(x.weight) || 0]));
+  const lzkAvg = wavg(exams.filter((x) => x.type === 'LZK').map((x) => [x.grades[pid], Number(x.weight) || 0]));
   const somi = mix(lzkAvg, lessonAvg, settings.lzkShare / 100);
   const total = mix(kaAvg, somi, settings.kaShare / 100);
   let trend = null;
@@ -488,7 +502,7 @@ export function copyKAToHistory(state, courseId) {
       const j = list.findIndex((e) => e.id === kid);
       const g = x.grades[pid];
       if (g == null) { if (j >= 0) list.splice(j, 1); return; }
-      const entry = { id: kid, kind: 'ka', subject: c.subject, grade: c.grade, half: halfOfDate(x.date), schoolYear: c.schoolYear, title: x.title, value: g, date: x.date, courseId: c.id, examId: x.id };
+      const entry = { id: kid, kind: 'ka', subject: c.subject, grade: c.grade, half: itemHalf(x), schoolYear: c.schoolYear, title: x.title, value: g, date: x.date, courseId: c.id, examId: x.id };
       if (j >= 0) list[j] = entry; else list.push(entry);
     });
   });
@@ -557,10 +571,10 @@ export function developmentFor(state, pid, subject, maxGrade, prefs, tagsById) {
   const live = [];
   state.courses.filter((c) => subjectKey(c.subject) === key && c.studentIds.includes(pid) && (!maxGrade || !c.grade || c.grade <= maxGrade)).forEach((c) => {
     c.exams.filter((x) => x.type === 'KA' && x.grades[pid] != null && !ka.some((e) => e.examId === x.id && e.courseId === c.id))
-      .forEach((x) => ka.push({ id: 'live_' + x.id, kind: 'ka', subject: c.subject, grade: c.grade, half: halfOfDate(x.date), title: x.title, value: x.grades[pid], date: x.date, live: true }));
+      .forEach((x) => ka.push({ id: 'live_' + x.id, kind: 'ka', subject: c.subject, grade: c.grade, half: itemHalf(x), title: x.title, value: x.grades[pid], date: x.date, live: true }));
     if (c.archived) return;
     const r = computeStudent(pid, c, tagsById);
-    if (r.total != null) live.push({ grade: c.grade, half: currentHalf(), value: r.total, course: c });
+    if (r.total != null) live.push({ grade: c.grade, half: courseHalf(c), value: r.total, course: c });
   });
   const w = (g) => (prefs.eg7double && Number(g) === Number(maxGrade) ? 2 : 1);
   const zPairs = zeugnis.map((e) => [e.value, w(e.grade)]);

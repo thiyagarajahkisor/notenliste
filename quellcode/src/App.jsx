@@ -85,6 +85,7 @@ function App() {
   const stateRef = useRef(state);
   stateRef.current = state;
   const [nav, setNav] = useState(loadNav);
+  const [viewHalf, setViewHalf] = useState({});
   const [toast, setToast] = useState(null);
   const [fallback, setFallback] = useState(null);
   const [sync, setSync] = useState({ mode: 'connecting', lastSync: null, error: null });
@@ -232,8 +233,8 @@ function App() {
           <>
             {course.archived && <div className="mb-4 rounded-2xl bg-slate-100 px-4 py-3 text-sm text-slate-700 flex items-center gap-2"><Archive size={18} className="text-slate-500 shrink-0" />Abgeschlossener Kurs aus dem Schuljahr {course.schoolYear}. Nur zum Ansehen.</div>}
             {courseTab === 'stunde' && <LessonTab {...ctx} course={course} pupils={pupils} goTab={goTab} />}
-            {courseTab === 'notenbuch' && <GradebookTab {...ctx} course={course} pupils={pupils} readOnly={course.archived} />}
-            {courseTab === 'notenschluss' && <DashboardTab {...ctx} course={course} pupils={pupils} readOnly={course.archived} />}
+            {courseTab === 'notenbuch' && <GradebookTab {...ctx} course={course} pupils={pupils} readOnly={course.archived} half={viewHalf[course.id] || L.courseHalf(course)} setHalf={(h) => setViewHalf({ ...viewHalf, [course.id]: h })} />}
+            {courseTab === 'notenschluss' && <DashboardTab {...ctx} course={course} pupils={pupils} readOnly={course.archived} half={viewHalf[course.id] || L.courseHalf(course)} setHalf={(h) => setViewHalf({ ...viewHalf, [course.id]: h })} />}
             {courseTab === 'kurs' && <CourseAdminTab {...ctx} course={course} pupils={pupils} goHome={goHome} />}
           </>
         ) : (
@@ -673,7 +674,7 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
   const courses = state.courses.filter((c) => c.studentIds.includes(pid));
   const activeCourses = courses.filter((c) => !c.archived);
   const live = activeCourses
-    .map((c) => ({ course: c, subject: c.subject, grade: c.grade, half: L.currentHalf(), value: L.computeStudent(pid, c, tagsById).total }))
+    .map((c) => ({ course: c, subject: c.subject, grade: c.grade, half: L.courseHalf(c), value: L.computeStudent(pid, c, tagsById).total }))
     .filter((l) => l.value != null && l.grade && !hist.some((e) => e.kind === 'zeugnis' && e.courseId === l.course.id && e.half === l.half));
   const allSubjects = [...new Set([...state.courses.map((c) => L.subjectKey(c.subject)), ...hist.map((e) => L.subjectKey(e.subject))])];
   const bySubject = {};
