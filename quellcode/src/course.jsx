@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Plus, Trash2, Pencil, Check, X, ChevronLeft, ChevronRight, History, Save, Users, BookOpen,
-  AlertTriangle, FileSpreadsheet, TrendingUp, TrendingDown, ArrowRight, Archive, ArchiveRestore, Lock, FolderOpen, UserMinus,
+  AlertTriangle, FileSpreadsheet, TrendingUp, TrendingDown, ArrowRight, Archive, ArchiveRestore, Lock, FolderOpen, UserMinus, Search,
 } from 'lucide-react';
 import * as L from './logic.js';
 import {
@@ -847,7 +847,8 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
   const [editing, setEditing] = useState(false);
   const [newName, setNewName] = useState('');
   const [bulk, setBulk] = useState('');
-  const [take, setTake] = useState('');
+  const [pick, setPick] = useState('');
+  const pickList = L.sortByName(state.pupils).filter((p) => !course.studentIds.includes(p.id) && p.name.toLowerCase().includes(pick.trim().toLowerCase()));
   const [finalize, setFinalize] = useState(null);
   const [menu, setMenu] = useState(null);
   const others = state.courses.filter((c) => c.id !== course.id);
@@ -871,7 +872,7 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
         </div>
       )}
 
-      <div className="grid lg:grid-cols-2 gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start [&>*]:min-w-0">
         <section className={`${card} p-4 sm:p-5`}>
           <h2 className="font-display text-lg font-semibold mb-1">Halbjahr &amp; Schuljahresende</h2>
           <p className="text-sm text-slate-500 mb-4">Schreibt die Zeugnisnoten (Vorschlag, anpassbar) und alle KA-Noten in die Schülerakten. Das ist die Grundlage für die langfristige Entwicklung und die E/G-Einstufung.</p>
@@ -907,6 +908,27 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
           </ul>
           {!ro && (
             <>
+              <div className="rounded-2xl bg-slate-50 p-3 mb-4">
+                <label className={label} htmlFor="pick-pupil">Aus den Schülerakten hinzufügen</label>
+                <div className="relative">
+                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input id="pick-pupil" className={`${input} pl-9`} placeholder="Name suchen" value={pick} onChange={(e) => setPick(e.target.value)} />
+                </div>
+                {pickList.length > 0 ? (
+                  <ul className="mt-2 divide-y divide-slate-100 max-h-[220px] overflow-y-auto rounded-xl bg-white border border-slate-100">
+                    {pickList.map((p) => {
+                      const last = state.courses.filter((c) => c.studentIds.includes(p.id)).sort((a, b) => (a.schoolYear < b.schoolYear ? 1 : -1))[0];
+                      return (
+                        <li key={p.id} className="flex items-center gap-2 px-3 py-1">
+                          <span className="flex-1 min-w-0"><span className="block font-medium truncate">{p.name}</span>{last && <span className="block text-xs text-slate-500 truncate">zuletzt {last.name} {last.subject} ({last.schoolYear})</span>}</span>
+                          <button className={`${btnGhost} !text-sm`} onClick={() => { upd((c) => { if (!c.studentIds.includes(p.id)) c.studentIds.push(p.id); }); notify(`${p.name} ist jetzt im Kurs`); }}><Plus size={16} />Hinzufügen</button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : <p className="text-sm text-slate-500 mt-2">{pick.trim() ? 'Keine passende Akte. Leg das Kind unten als neuen Schüler an.' : 'Alle Schüler mit Akte sind schon im Kurs.'}</p>}
+              </div>
+              <label className={label} htmlFor="new-student">Neuer Schüler (noch keine Akte)</label>
               <form className="flex gap-2 mb-3" onSubmit={(e) => { e.preventDefault(); const nm = newName.trim(); const known = state.pupils.some((p) => p.name.toLowerCase() === nm.toLowerCase()); update((s) => { const c = s.courses.find((x) => x.id === course.id); addNamesToCourse(s, c, [nm]); }); setNewName(''); notify(known ? `${nm} hinzugefügt und mit vorhandener Akte verknüpft` : `${nm} hinzugefügt`); }}>
                 <input id="new-student" className={`${input} flex-1`} placeholder="Name oder Kürzel" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="Neuer Schüler" />
                 <button className={btnPrimary} type="submit" disabled={!newName.trim()}><Plus size={18} />Hinzufügen</button>
@@ -924,21 +946,6 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
                   notify(`${n.length} Namen übernommen${linked ? `, ${linked} mit vorhandener Akte verknüpft` : ''}`);
                 }}><Users size={18} />Liste importieren</button>
               </div>
-              {others.length > 0 && (
-                <div className="flex gap-2 flex-wrap">
-                  <select aria-label="Schüler aus anderem Kurs übernehmen" className={`${input} flex-1 min-w-[180px]`} value={take} onChange={(e) => setTake(e.target.value)}>
-                    <option value="">Schüler aus anderem Kurs …</option>
-                    {others.map((c) => <option key={c.id} value={c.id}>{c.name} {c.subject} ({c.schoolYear})</option>)}
-                  </select>
-                  <button className={btnGhost} disabled={!take} onClick={() => {
-                    const src = state.courses.find((c) => c.id === take);
-                    const add = src.studentIds.filter((id) => !course.studentIds.includes(id));
-                    upd((c) => { c.studentIds.push(...add); });
-                    setTake('');
-                    notify(`${add.length} Schüler übernommen`);
-                  }}>Übernehmen</button>
-                </div>
-              )}
             </>
           )}
         </section>
