@@ -908,27 +908,6 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
           </ul>
           {!ro && (
             <>
-              <div className="rounded-2xl bg-slate-50 p-3 mb-4">
-                <label className={label} htmlFor="pick-pupil">Aus den Schülerakten hinzufügen</label>
-                <div className="relative">
-                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input id="pick-pupil" className={`${input} pl-9`} placeholder="Name suchen" value={pick} onChange={(e) => setPick(e.target.value)} />
-                </div>
-                {pickList.length > 0 ? (
-                  <ul className="mt-2 divide-y divide-slate-100 max-h-[220px] overflow-y-auto rounded-xl bg-white border border-slate-100">
-                    {pickList.map((p) => {
-                      const last = state.courses.filter((c) => c.studentIds.includes(p.id)).sort((a, b) => (a.schoolYear < b.schoolYear ? 1 : -1))[0];
-                      return (
-                        <li key={p.id} className="flex items-center gap-2 px-3 py-1">
-                          <span className="flex-1 min-w-0"><span className="block font-medium truncate">{p.name}</span>{last && <span className="block text-xs text-slate-500 truncate">zuletzt {last.name} {last.subject} ({last.schoolYear})</span>}</span>
-                          <button className={`${btnGhost} !text-sm`} onClick={() => { upd((c) => { if (!c.studentIds.includes(p.id)) c.studentIds.push(p.id); }); notify(`${p.name} ist jetzt im Kurs`); }}><Plus size={16} />Hinzufügen</button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : <p className="text-sm text-slate-500 mt-2">{pick.trim() ? 'Keine passende Akte. Leg das Kind unten als neuen Schüler an.' : 'Alle Schüler mit Akte sind schon im Kurs.'}</p>}
-              </div>
-              <label className={label} htmlFor="new-student">Neuer Schüler (noch keine Akte)</label>
               <form className="flex gap-2 mb-3" onSubmit={(e) => { e.preventDefault(); const nm = newName.trim(); const known = state.pupils.some((p) => p.name.toLowerCase() === nm.toLowerCase()); update((s) => { const c = s.courses.find((x) => x.id === course.id); addNamesToCourse(s, c, [nm]); }); setNewName(''); notify(known ? `${nm} hinzugefügt und mit vorhandener Akte verknüpft` : `${nm} hinzugefügt`); }}>
                 <input id="new-student" className={`${input} flex-1`} placeholder="Name oder Kürzel" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="Neuer Schüler" />
                 <button className={btnPrimary} type="submit" disabled={!newName.trim()}><Plus size={18} />Hinzufügen</button>
@@ -945,6 +924,26 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
                   setBulk('');
                   notify(`${n.length} Namen übernommen${linked ? `, ${linked} mit vorhandener Akte verknüpft` : ''}`);
                 }}><Users size={18} />Liste importieren</button>
+              </div>
+              <div className="rounded-2xl bg-slate-50 p-3">
+                <label className={label} htmlFor="pick-pupil">Aus den Schülerakten hinzufügen</label>
+                <div className="relative">
+                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input id="pick-pupil" className={`${input} pl-9`} placeholder="Name eintippen, dann erscheinen Vorschläge" value={pick} onChange={(e) => setPick(e.target.value)} />
+                </div>
+                {pick.trim() && (pickList.length > 0 ? (
+                  <ul className="mt-2 divide-y divide-slate-100 max-h-[220px] overflow-y-auto rounded-xl bg-white border border-slate-100">
+                    {pickList.slice(0, 8).map((p) => {
+                      const last = state.courses.filter((c) => c.studentIds.includes(p.id)).sort((a, b) => (a.schoolYear < b.schoolYear ? 1 : -1))[0];
+                      return (
+                        <li key={p.id} className="flex items-center gap-2 px-3 py-1">
+                          <span className="flex-1 min-w-0"><span className="block font-medium truncate">{p.name}</span>{last && <span className="block text-xs text-slate-500 truncate">zuletzt {last.name} {last.subject} ({last.schoolYear})</span>}</span>
+                          <button className={`${btnGhost} !text-sm`} onClick={() => { upd((c) => { if (!c.studentIds.includes(p.id)) c.studentIds.push(p.id); }); notify(`${p.name} ist jetzt im Kurs`); }}><Plus size={16} />Hinzufügen</button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : <p className="text-sm text-slate-500 mt-2">Keine passende Akte. Leg das Kind oben als neuen Schüler an.</p>)}
               </div>
             </>
           )}
