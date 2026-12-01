@@ -582,7 +582,7 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
   const setS = (k, v) => upd((c) => { c.settings = { ...(c.settings || L.defaultSettings(c.subject)), [k]: v }; });
   const withKA = L.hasKA(course);
   const shares = (() => { const ka = withKA ? settings.kaShare : 0; const lzk = Math.round(((100 - ka) * settings.lzkShare) / 100); return { ka, lzk, st: 100 - ka - lzk }; })();
-  const sorted = [...rows].sort((a, b) => (sort === 'name' ? a.pupil.name.localeCompare(b.pupil.name, 'de') : (a.r.total ?? 99) - (b.r.total ?? 99)));
+  const sorted = [...rows].sort((a, b) => (sort === 'name' ? L.compareNames(a.pupil.name, b.pupil.name) : (a.r.total ?? 99) - (b.r.total ?? 99)));
   const kippCount = rows.filter((x) => x.r.kipp).length;
   const withTotal = rows.filter((x) => x.r.total != null);
   const classAvg = withTotal.length ? withTotal.reduce((a, x) => a + x.r.total, 0) / withTotal.length : null;

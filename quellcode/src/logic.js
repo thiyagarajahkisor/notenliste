@@ -444,7 +444,15 @@ export function computeStudent(pid, course, tagsById) {
   return { lessonAvg, lessonCount: lessonVals.length, missing, lzkAvg, kaAvg, somi, total, report: roundReport(total), kipp: isKipp(total), trend, tagList };
 }
 
-export const sortByName = (list) => [...list].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+// Sortierung nach Nachname: „Nachname, Vorname“ → Teil vor dem Komma, sonst letztes Wort
+export const surnameKey = (name) => {
+  const n = String(name || '').trim();
+  if (n.includes(',')) return n.split(',')[0].trim() + ' ' + n.split(',').slice(1).join(',').trim();
+  const parts = n.split(/\s+/);
+  return parts.length > 1 ? parts[parts.length - 1] + ' ' + parts.slice(0, -1).join(' ') : n;
+};
+export const compareNames = (a, b) => surnameKey(a).localeCompare(surnameKey(b), 'de', { sensitivity: 'base' }) || String(a).localeCompare(String(b), 'de');
+export const sortByName = (list) => [...list].sort((a, b) => compareNames(a.name, b.name));
 
 export function coursePupils(state, course) {
   const byId = Object.fromEntries(state.pupils.map((p) => [p.id, p]));
