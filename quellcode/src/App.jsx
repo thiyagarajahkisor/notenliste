@@ -4,11 +4,12 @@ import { createPortal } from 'react-dom';
 import {
   ClipboardCheck, BookOpen, BarChart3, Settings, Plus, Trash2, Pencil, Check, X, ChevronLeft, ChevronDown, Download, Upload,
   RotateCcw, Copy, AlertTriangle, ShieldCheck, FileJson, RefreshCw, Cloud, CloudOff, HardDrive, Archive, GraduationCap,
-  Search, FolderOpen, Layers, Smartphone, Loader2, FileSpreadsheet, SlidersHorizontal, LogIn, LogOut, MonitorDown, Share, MoreHorizontal, CalendarClock, Printer,
+  Search, FolderOpen, Layers, Smartphone, Loader2, FileSpreadsheet, SlidersHorizontal, LogIn, LogOut, MonitorDown, Share, MoreHorizontal, CalendarClock, Printer, Lock, KeyRound,
 } from 'lucide-react';
 import * as L from './logic.js';
 import { createSync } from './sync.js';
 import * as D from './drive.js';
+import * as C from './crypto.js';
 import { CHIP, gradeTone, btn, btnPrimary, btnGhost, input, card, label, Logo, Modal, ConfirmButton, ActionButton, Help, TrendIcon, EmptyState, Segmented } from './ui.jsx';
 import { LessonTab, GradebookTab, DashboardTab, CourseAdminTab, CourseForm, CourseMenu, PlanModal, addNamesToCourse } from './course.jsx';
 
@@ -293,10 +294,11 @@ function SyncBadge({ sync, refreshing, onRefresh, onSetup }) {
     error: { icon: CloudOff, text: sync.error || 'Abgleich fehlgeschlagen', cls: 'text-amber-700' },
     signedout: { icon: LogIn, text: 'Mit Google anmelden', cls: 'text-sky-800' },
     noconfig: { icon: Smartphone, text: 'Nur dieses Gerät', cls: 'text-slate-500' },
+    locked: { icon: Lock, text: 'Passwort nötig', cls: 'text-amber-700' },
   }[m] || { icon: Cloud, text: '', cls: '' };
   const I = refreshing ? Loader2 : map.icon;
   return (
-    <button onClick={m === 'noconfig' ? onSetup : onRefresh} className={`flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl text-xs font-medium hover:bg-slate-100 ${map.cls}`} title="Mit Google Drive abgleichen (oder oben nach unten ziehen)">
+    <button onClick={m === 'noconfig' || m === 'locked' ? onSetup : onRefresh} className={`flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl text-xs font-medium hover:bg-slate-100 ${map.cls}`} title="Mit Google Drive abgleichen (oder oben nach unten ziehen)">
       <I size={16} className={refreshing || map.spin ? 'animate-spin' : ''} />
       <span className="max-w-[180px] truncate">{map.text}</span>
     </button>
@@ -305,7 +307,7 @@ function SyncBadge({ sync, refreshing, onRefresh, onSetup }) {
 
 /* ---------- Startseite: Kursübersicht ---------- */
 
-function HomeView({ state, update, notify, tagsById, openCourse, goSettings, sync, doRefresh }) {
+function HomeView({ state, update, notify, tagsById, openCourse, goSettings, sync, doRefresh, syncRef }) {
   const [creating, setCreating] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
   const [menuId, setMenuId] = useState(null);
@@ -343,6 +345,13 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
 
       <TodayCard state={state} openCourse={openCourse} onPlan={() => setPlanOpen(true)} allSubjects={allSubjects} />
 
+      {sync.mode === 'locked' && (
+        <div className="rounded-2xl bg-white border border-amber-200 px-4 py-3 text-sm text-slate-700">
+          <div className="flex items-center gap-2 mb-2"><Lock size={18} className="text-amber-700" /><span className="font-semibold">Deine Daten in Google Drive sind verschlüsselt.</span></div>
+          <p className="mb-2">Gib auf diesem Gerät einmal dein Passwort ein, dann läuft der Abgleich weiter.</p>
+          <UnlockForm syncRef={syncRef} notify={notify} />
+        </div>
+      )}
       {sync.mode === 'signedout' && (
         <div className="rounded-2xl bg-white border border-sky-200 px-4 py-3 text-sm text-slate-700 flex flex-wrap items-center gap-3">
           <Cloud size={20} className="text-sky-700" />
@@ -963,6 +972,97 @@ function GradeKeyEditor({ state, update, notify }) {
   );
 }
 
+function UnlockForm({ syncRef, notify }) {
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const go = async (e) => {
+    e.preventDefault(); if (!pw) return;
+    setBusy(true); setErr('');
+    const ok = syncRef.current ? await syncRef.current.unlock(pw) : false;
+    setBusy(false);
+    if (ok) { setPw(''); notify('Entsperrt. Der Abgleich läuft wieder.'); } else setErr('Das Passwort stimmt nicht.');
+  };
+  return (
+    <form className="flex flex-wrap gap-2" onSubmit={go}>
+      <input type="password" autoComplete="current-password" aria-label="Passwort" className={`${input} flex-1 min-w-[180px]`} placeholder="Passwort" value={pw} onChange={(e) => setPw(e.target.value)} />
+      <button className={btnPrimary} type="submit" disabled={busy || !pw}>{busy ? <Loader2 size={18} className="animate-spin" /> : <KeyRound size={18} />}Entsperren</button>
+      {err && <p className="w-full text-sm text-rose-700">{err}</p>}
+    </form>
+  );
+}
+
+function EncryptionBox({ state, sync, syncRef, notify, doRefresh }) {
+  const [, setTick] = useState(0);
+  const [form, setForm] = useState(false);
+  const [pw, setPw] = useState({ a: '', b: '' });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const on = C.isOn();
+  const withToken = () => (D.hasValidToken() ? Promise.resolve() : D.requestToken(false));
+  const save = async (e) => {
+    e.preventDefault();
+    if (pw.a.length < 8) { setErr('Bitte mindestens 8 Zeichen.'); return; }
+    if (pw.a !== pw.b) { setErr('Die beiden Passwörter sind nicht gleich.'); return; }
+    setBusy(true); setErr('');
+    const ready = withToken(); // im Tipp-Ereignis starten
+    try {
+      await C.setPassword(pw.a);
+      await ready;
+      await syncRef.current.syncNow(); // schreibt die Drive-Datei verschlüsselt neu
+      setForm(false); setPw({ a: '', b: '' }); setTick((t) => t + 1);
+      notify('Verschlüsselung ist an. Google sieht nur noch Zeichensalat.', 'info');
+    } catch (ex) { setErr('Hat nicht geklappt. Bitte noch einmal versuchen.'); }
+    setBusy(false);
+  };
+  const replaceBackups = () => {
+    setBusy(true);
+    const ready = withToken();
+    ready.then(() => D.listBackups())
+      .then(async (old) => {
+        await D.writeBackup(JSON.stringify(state)); // erst das neue (verschlüsselte) Backup, dann die alten löschen
+        for (const f of old) await D.deleteFile(f.id);
+        return old.length;
+      })
+      .then((n) => { setBusy(false); notify(`${n} alte Backups gelöscht, ein neues verschlüsseltes angelegt.`, 'info'); })
+      .catch(() => { setBusy(false); notify('Das Aufräumen hat nicht geklappt. Bitte später noch einmal.', 'err'); });
+  };
+  if (sync.mode === 'locked') {
+    return (
+      <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-3">
+        <div className="font-semibold text-slate-800 flex items-center gap-2"><Lock size={17} className="text-amber-700" />Verschlüsselt: Passwort eingeben</div>
+        <p className="text-sm text-slate-600 mt-0.5 mb-2">Auf einem anderen Gerät hast du ein Passwort festgelegt. Gib es hier einmal ein.</p>
+        <UnlockForm syncRef={syncRef} notify={notify} />
+      </div>
+    );
+  }
+  return (
+    <div className="mt-3 rounded-2xl border border-slate-100 bg-slate-50/60 p-3">
+      <div className="font-semibold text-slate-800 flex items-center gap-2"><Lock size={17} className="text-sky-700" />Verschlüsselung {on ? <span className="rounded-full bg-emerald-50 text-emerald-800 px-2 py-0.5 text-xs font-semibold">an</span> : <span className="rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-xs font-semibold">aus</span>}</div>
+      <p className="text-sm text-slate-600 mt-0.5">{on ? 'Abgleich und Backups in Google Drive sind mit deinem Passwort verschlüsselt. Google kann Namen und Noten nicht lesen.' : 'Mit einem Passwort werden Abgleich und Backups verschlüsselt. Dann kann Google Namen und Noten nicht mehr lesen.'}</p>
+      {!form && (
+        <div className="flex flex-wrap gap-2 mt-2">
+          <button className={on ? btnGhost : btnPrimary} onClick={() => { setForm(true); setErr(''); }}><KeyRound size={18} />{on ? 'Passwort ändern' : 'Passwort festlegen'}</button>
+          {on && <ConfirmButton className={btnGhost} confirmText="Ja, alte löschen" icon={<Trash2 size={18} />} disabled={busy} onConfirm={replaceBackups}>Alte unverschlüsselte Backups löschen</ConfirmButton>}
+          {on && <ConfirmButton className={btnGhost} confirmText="Ja, ausschalten" onConfirm={() => { C.turnOff(); setTick((t) => t + 1); doRefresh(false); notify('Verschlüsselung ist aus.'); }}>Ausschalten</ConfirmButton>}
+        </div>
+      )}
+      {form && (
+        <form className="mt-2 space-y-2" onSubmit={save}>
+          <p className="text-sm text-amber-800 bg-amber-50 rounded-xl px-3 py-2">Merke dir das Passwort gut, am besten im Passwort-Manager. Auf deinen anderen Geräten gibst du es einmal ein. Ohne Passwort lassen sich die Daten in Drive nicht mehr öffnen. Auf deinen Geräten bleiben sie trotzdem.</p>
+          <input type="password" autoComplete="new-password" aria-label="Neues Passwort" className={input} placeholder="Neues Passwort (mindestens 8 Zeichen)" value={pw.a} onChange={(e) => setPw({ ...pw, a: e.target.value })} />
+          <input type="password" autoComplete="new-password" aria-label="Passwort wiederholen" className={input} placeholder="Passwort wiederholen" value={pw.b} onChange={(e) => setPw({ ...pw, b: e.target.value })} />
+          {err && <p className="text-sm text-rose-700">{err}</p>}
+          <div className="flex gap-2 justify-end">
+            <button type="button" className={btnGhost} onClick={() => { setForm(false); setPw({ a: '', b: '' }); }}>Abbrechen</button>
+            <button type="submit" className={btnPrimary} disabled={busy}>{busy ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />}Speichern</button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
 function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefresh, syncRef }) {
   const [newTag, setNewTag] = useState({ label: '', cat: 'pos' });
   const [importData, setImportData] = useState(null);
@@ -973,7 +1073,9 @@ function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefres
   const { can: canInstall, install } = useInstall();
   const fileRef = useRef();
 
-  const parseImport = (text) => {
+  const parseImport = async (raw) => {
+    let text = raw;
+    try { text = await C.unwrap(raw); } catch (e) { notify('Dieses Backup ist mit einem anderen Passwort verschlüsselt. Gib unter „Deine Daten“ zuerst das passende Passwort ein.', 'err'); return; }
     try { const d = JSON.parse(text); if (!L.isValidState(d)) throw new Error(); setImportData(L.normalize(d)); }
     catch (e) { notify('Die Datei ist kein gültiges Notenliste-Backup', 'err'); }
   };
@@ -998,6 +1100,7 @@ function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefres
     error: sync.error,
     signedout: 'Nicht angemeldet. Die Daten liegen nur auf diesem Gerät.',
     noconfig: 'Der Google-Zugang ist noch nicht eingerichtet. Die Daten liegen nur auf diesem Gerät.',
+    locked: 'Pausiert: Auf diesem Gerät fehlt das Passwort (siehe unten).',
   }[sync.mode];
   const signedIn = sync.mode !== 'signedout' && sync.mode !== 'noconfig';
 
@@ -1026,6 +1129,7 @@ function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefres
               {signedIn && <button className={`${btnGhost} mt-2 w-full`} onClick={backupNow} disabled={drive.busy}>{drive.busy ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />}Jetzt sichern</button>}
             </div>
           </div>
+          {signedIn && <EncryptionBox state={state} sync={sync} syncRef={syncRef} notify={notify} doRefresh={doRefresh} />}
           {drive.error && <p className="text-sm text-rose-700 mt-2 flex gap-1.5"><AlertTriangle size={16} className="shrink-0 mt-0.5" />{drive.error}</p>}
           {drive.last && <p className="text-sm text-emerald-800 mt-2">Gesichert als „{drive.last.name}“.{drive.last.link && <> <a className="underline" href={drive.last.link} target="_blank" rel="noopener noreferrer">In Drive öffnen</a></>}</p>}
           {!signedIn && <button className={`${btnPrimary} mt-3`} disabled={sync.mode === 'noconfig'} onClick={() => doRefresh(true)}><LogIn size={18} />Mit Google anmelden</button>}
@@ -1131,7 +1235,7 @@ function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefres
 
         <section className="rounded-2xl bg-emerald-50 border border-emerald-100 p-4 sm:p-5 text-sm text-emerald-900 space-y-2">
           <div className="flex items-center gap-2 font-display text-lg font-semibold"><ShieldCheck size={20} className="text-emerald-700" />Datenschutz</div>
-          <p>Die App hat keinen eigenen Server. Die Daten liegen auf deinen Geräten und, wenn du angemeldet bist, als Datei in deinem eigenen Google Drive. Niemand sonst hat Zugriff.</p>
+          <p>Die App hat keinen eigenen Server. Die Daten liegen auf deinen Geräten und, wenn du angemeldet bist, als Datei in deinem eigenen Google Drive. Mit einem Passwort unter „Deine Daten“ wird die Drive-Datei verschlüsselt, dann kann auch Google sie nicht lesen. Das Passwort verlässt dein Gerät nie.</p>
           <p>Am sichersten sind Vornamen mit Kürzel statt voller Namen.</p>
         </section>
       </div>

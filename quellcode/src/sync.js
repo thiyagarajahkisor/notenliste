@@ -2,6 +2,7 @@
 // Jedes Gerät hält den vollen Stand lokal. Abgeglichen wird je Dokument (Kurs, Schülerakte, Stammdaten):
 // die jüngere Änderung gewinnt, gelöschte Dokumente werden als Grabstein mitgeführt.
 import * as D from './drive.js';
+import * as C from './crypto.js';
 import { toDocs, fromDocs, stableStringify } from './logic.js';
 
 const META_KEY = 'notenliste.syncmeta';
@@ -15,6 +16,7 @@ export function createSync({ getState, replaceState, onStatus }) {
   let meta = stored || { ts: {}, hash: {}, tomb: {}, synced: false };
   let status = { mode: 'starting', lastSync: null, error: null, email: D.accountEmail(), pending: false };
   let running = null, again = false, debounce = null, poll = null;
+  let lockedRaw = null; // verschlüsselte Datei, für die auf diesem Gerät das Passwort fehlt
   const set = (patch) => { status = { ...status, ...patch }; onStatus(status); };
 
   // merkt sich, welche Dokumente sich lokal geändert haben (Zeitstempel je Dokument)
@@ -49,7 +51,13 @@ export function createSync({ getState, replaceState, onStatus }) {
         const localKey = stableStringify(localDocs);
         const { id, content } = await D.readData();
         let remote = null;
-        if (content) { try { remote = JSON.parse(content); } catch (e) { remote = null; } }
+        const remoteEnc = !!content && C.isEncryptedText(content);
+        if (content) {
+          lockedRaw = content;
+          const text = await C.unwrap(content); // wirft 'locked', wenn das Passwort fehlt: dann nichts schreiben
+          lockedRaw = null;
+          try { remote = JSON.parse(text); } catch (e) { remote = null; }
+        }
         if (!status.email) D.fetchEmail().then((email) => email && set({ email }));
 
         const adopt = !!remote && !meta.synced && getState().isDemo;
@@ -88,14 +96,15 @@ export function createSync({ getState, replaceState, onStatus }) {
 
         const fileDocs = {};
         Object.keys(docs).forEach((k) => { fileDocs[k] = { ts: meta.ts[k] ?? 0, data: docs[k] }; });
-        const same = remote && stableStringify(remote.docs || {}) === stableStringify(fileDocs) && stableStringify(rTomb) === stableStringify(tomb);
+        const same = remote && remoteEnc === C.isOn() && stableStringify(remote.docs || {}) === stableStringify(fileDocs) && stableStringify(rTomb) === stableStringify(tomb);
         if (!same) {
-          await D.writeData(id, JSON.stringify({ app: 'notenliste', version: 3, savedAt: new Date().toISOString(), docs: fileDocs, tomb }));
+          await D.writeData(id, await C.wrap(JSON.stringify({ app: 'notenliste', version: 3, savedAt: new Date().toISOString(), docs: fileDocs, tomb })));
         }
         set({ mode: 'synced', lastSync: new Date(), pending: false });
         return true;
       } catch (e) {
-        if (e.code === 'token_expired') set({ mode: 'expired' });
+        if (e.code === 'locked') set({ mode: 'locked' });
+        else if (e.code === 'token_expired') set({ mode: 'expired' });
         else if (!navigator.onLine || e instanceof TypeError) set({ mode: 'offline' });
         else set({ mode: 'error', error: e.message || 'Abgleich fehlgeschlagen' });
         return false;
@@ -150,5 +159,13 @@ export function createSync({ getState, replaceState, onStatus }) {
 
   async function reinit() { await start(); }
 
-  return { start, changed, refresh, signOut, reinit, syncNow, get status() { return status; } };
+  // Passwort auf diesem Gerät eingeben, wenn die Drive-Datei verschlüsselt ist
+  async function unlock(password) {
+    if (!lockedRaw) return false;
+    const ok = await C.unlock(password, lockedRaw);
+    if (ok) { lockedRaw = null; await syncNow(); }
+    return ok;
+  }
+
+  return { start, changed, refresh, signOut, reinit, syncNow, unlock, get status() { return status; } };
 }

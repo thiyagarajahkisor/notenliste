@@ -1,5 +1,6 @@
 // Google-Anmeldung (Google Identity Services, Token-Modell) und Zugriff auf die eigene Datei in Google Drive.
 // Berechtigung drive.file: Die App sieht nur Dateien, die sie selbst angelegt hat.
+import * as C from './crypto.js';
 
 export const DEFAULT_CLIENT_ID = __CLIENT_ID__;
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
@@ -161,11 +162,23 @@ export async function writeData(id, content) {
   return f.id;
 }
 
-export async function writeBackup(content) {
+export async function writeBackup(plain) {
+  const content = await C.wrap(plain);
   const now = new Date();
   const p = (n) => String(n).padStart(2, '0');
   const name = `Notenliste-Backup ${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}-${p(now.getMinutes())}.json`;
   const parent = await folderId();
   const f = await createFile({ name, mimeType: 'application/json', parents: [parent] }, content);
   return { name, link: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view` };
+}
+
+// Backups im Ordner auflisten und löschen (nur Dateien, die die App selbst angelegt hat)
+export async function listBackups() {
+  const parent = await folderId();
+  const r = await api(`https://www.googleapis.com/drive/v3/files?q=${q(`'${parent}' in parents and name contains 'Notenliste-Backup' and trashed=false`)}&spaces=drive&fields=files(id,name,createdTime)&pageSize=200`);
+  const j = await r.json();
+  return j.files || [];
+}
+export async function deleteFile(id) {
+  await api(`https://www.googleapis.com/drive/v3/files/${id}`, { method: 'DELETE' });
 }
