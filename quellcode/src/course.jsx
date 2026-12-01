@@ -581,6 +581,7 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
   const settings = course.settings || L.defaultSettings(course.subject);
   const setS = (k, v) => upd((c) => { c.settings = { ...(c.settings || L.defaultSettings(c.subject)), [k]: v }; });
   const withKA = L.hasKA(course);
+  const shares = (() => { const ka = withKA ? settings.kaShare : 0; const lzk = Math.round(((100 - ka) * settings.lzkShare) / 100); return { ka, lzk, st: 100 - ka - lzk }; })();
   const sorted = [...rows].sort((a, b) => (sort === 'name' ? a.pupil.name.localeCompare(b.pupil.name, 'de') : (a.r.total ?? 99) - (b.r.total ?? 99)));
   const kippCount = rows.filter((x) => x.r.kipp).length;
   const withTotal = rows.filter((x) => x.r.total != null);
@@ -599,11 +600,18 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
         <button className={btnGhost} onClick={() => offer(csvName, L.buildCSV(sorted))}><FileSpreadsheet size={18} />CSV für Excel</button>
       </div>
       <section className={`${card} p-4 sm:p-5`}>
-        <div className="flex flex-wrap gap-x-8 gap-y-4">
-          {withKA && <ShareSlider id="ka-share" title="Gesamtnote" help="Wie viel die Klassenarbeiten an der Gesamtnote ausmachen. Der Rest ist die SoMi-Note." left="Schriftlich" right="SoMi" value={settings.kaShare} disabled={readOnly} onChange={(v) => setS('kaShare', v)} />}
-          <ShareSlider id="lzk-share" title="SoMi-Note" help="Wie viel die Lernzielkontrollen an der SoMi-Note ausmachen. Der Rest kommt aus deinen Stundenbewertungen." left="LZK" right="Stunden" value={settings.lzkShare} disabled={readOnly} onChange={(v) => setS('lzkShare', v)} />
+        <h2 className="font-display text-lg font-semibold mb-2">So entsteht die Gesamtnote</h2>
+        <div className="flex h-10 w-full overflow-hidden rounded-xl text-xs font-semibold" aria-label="Anteile an der Gesamtnote">
+          {[[shares.ka, 'Klassenarbeiten', 'bg-sky-800 text-white'], [shares.lzk, 'LZK', 'bg-sky-400 text-white'], [shares.st, 'Stunden', 'bg-sky-100 text-sky-900']].filter(([v]) => v > 0).map(([v, t, cls]) => (
+            <div key={t} className={`${cls} flex items-center justify-center px-1 min-w-0`} style={{ width: `${v}%` }}><span className="truncate">{v >= 20 ? `${t} ${v} %` : `${v} %`}</span></div>
+          ))}
         </div>
-        <p className="mt-3 text-xs text-slate-500 leading-relaxed">{withKA ? <>Gesamt = {settings.kaShare} % KA-Schnitt + {100 - settings.kaShare} % SoMi.</> : <>Physik hat keine Klassenarbeiten: Gesamt = SoMi.</>} SoMi = {settings.lzkShare} % LZK-Schnitt + {100 - settings.lzkShare} % Stundenschnitt. Fehlt ein Teil, zählt der andere voll. Zeugnis-Vorschlag: bis x,49 abrunden, ab x,50 aufrunden. Laut Lehrplan zählt am Ende die Gesamtentwicklung, nicht nur der Rechenwert. Der Vorschlag ist deine Orientierung.</p>
+        <p className="text-xs text-slate-500 mt-1 mb-4">{withKA ? `${shares.ka} % Klassenarbeiten + ${shares.lzk} % LZK + ${shares.st} % Stundenbewertungen = 100 %` : `Physik hat keine Klassenarbeiten: ${shares.lzk} % Tests + ${shares.st} % Stundenbewertungen = 100 %`}</p>
+        <div className="grid sm:grid-cols-2 gap-x-8 gap-y-4">
+          {withKA && <ShareSlider id="ka-share" title="1. Klassenarbeiten oder Mitarbeit?" help="Teilt die Gesamtnote auf: Klassenarbeiten auf der einen Seite, Sonstige Mitarbeit (LZK und Stunden) auf der anderen. Zusammen immer 100 %." left="Klassenarbeiten" right="Sonst. Mitarbeit" value={settings.kaShare} disabled={readOnly} onChange={(v) => setS('kaShare', v)} />}
+          <ShareSlider id="lzk-share" title={withKA ? '2. Innerhalb der Mitarbeit' : 'Innerhalb der Mitarbeit'} help="Teilt nur die Sonstige Mitarbeit auf: Lernzielkontrollen auf der einen Seite, deine Stundenbewertungen auf der anderen. Zusammen immer 100 % der Mitarbeit." left={withKA ? 'LZK' : 'Tests'} right="Stunden" value={settings.lzkShare} disabled={readOnly} onChange={(v) => setS('lzkShare', v)} />
+        </div>
+        <p className="mt-3 text-xs text-slate-500 leading-relaxed">Fehlt ein Teil (zum Beispiel noch keine LZK), zählen die anderen entsprechend mehr. Zeugnis-Vorschlag: bis x,49 abrunden, ab x,50 aufrunden. Laut Lehrplan zählt am Ende die Gesamtentwicklung, nicht nur der Rechenwert.</p>
       </section>
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className={`${card} p-4`}><div className={label}>Kursschnitt</div><div className={`font-display text-3xl font-semibold tabular-nums ${gradeTone(classAvg)}`}>{L.fmtNum(classAvg)}</div></div>
