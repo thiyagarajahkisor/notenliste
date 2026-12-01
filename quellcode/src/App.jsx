@@ -459,10 +459,15 @@ function CourseCard(props) {
 function CardAlerts({ c, state, archived }) {
   if (archived || !state) return null;
   const { weak, absent } = L.courseAlerts(state, c);
-  if (!weak.length && !absent.length) return null;
+  // Erinnerung an die Zeugnisse: Ende Januar Halbjahreszeugnis, im Juni/Juli Schuljahresende
+  const now = new Date(); const m = now.getMonth() + 1;
+  const due = c.studentIds.length > 0 && ((m === 1 || (m === 2 && now.getDate() <= 15)) && !(c.finalized && c.finalized[1]) ? 'Halbjahreszeugnis steht an: im Kurs unter „Kurs verwalten“'
+    : (m === 6 || m === 7) ? 'Schuljahresende: im Kurs unter „Kurs verwalten“ das Schuljahr abschließen' : '');
+  if (!weak.length && !absent.length && !due) return null;
   const names = (l) => (l.length <= 2 ? l.map((p) => p.name).join(' und ') : `${l.length} Schüler`);
   return (
     <div className="-mr-10 rounded-xl bg-amber-50 text-amber-900 text-xs px-2.5 py-1.5 space-y-0.5">
+      {due && <div className="flex gap-1.5 text-sky-900"><CalendarClock size={14} className="shrink-0 mt-px" />{due}</div>}
       {weak.length > 0 && <div className="flex gap-1.5"><AlertTriangle size={14} className="shrink-0 mt-px" />{names(weak)}: 3 Stunden in Folge „-“ oder schwächer</div>}
       {absent.length > 0 && <div className="flex gap-1.5"><AlertTriangle size={14} className="shrink-0 mt-px" />{names(absent)}: oft gefehlt (3 der letzten 5 Stunden)</div>}
     </div>
@@ -717,7 +722,7 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
           <div className={label}>Entwicklung über die Halbjahre</div>
           <DevChart entries={hist} live={live} subjects={allSubjects} />
         </>
-      ) : <p className="text-sm text-slate-500 mb-3">Noch keine Zeugnis- oder KA-Noten in der Akte. Sie kommen beim Festschreiben eines Halbjahrs dazu oder über „Altdaten nachtragen“.</p>}
+      ) : <p className="text-sm text-slate-500 mb-3">Noch keine Zeugnis- oder KA-Noten in der Akte. Sie kommen beim Halbjahreszeugnis und beim Schuljahresabschluss dazu (im Kurs unter „Kurs verwalten“) oder über „Altdaten nachtragen“.</p>}
 
       {form && <EntryForm initial={form} onSave={saveEntry} onCancel={() => setForm(null)} />}
       {printing && createPortal(<PupilSheet state={state} pupil={pupil} hist={hist} live={live} activeCourses={activeCourses} allSubjects={allSubjects} tagsById={tagsById} />, document.body)}
@@ -855,7 +860,7 @@ function EGView({ state, update, tagsById, openPupil, offer }) {
           </div>
         </div>
         <label className="flex items-center gap-3 min-h-[44px] self-end"><input type="checkbox" className="h-5 w-5 accent-sky-800" checked={prefs.eg7double} onChange={(e) => setP('eg7double', e.target.checked)} />Klasse {maxGrade} doppelt gewichten</label>
-        <p className="sm:col-span-2 lg:col-span-3 text-xs text-slate-500 leading-relaxed">Wert = Mittel aus Zeugnis-Schnitt und KA-Schnitt (Klasse 5 bis {maxGrade}). Solange das laufende Halbjahr nicht festgeschrieben ist, zählt der aktuelle Gesamtschnitt wie eine Zeugnisnote. Entwicklung = Trend der Zeugnisnoten. Der Vorschlag ist eine Gesprächsgrundlage, die Entscheidung trifft die Zeugniskonferenz nach den Vorgaben deiner Schule.</p>
+        <p className="sm:col-span-2 lg:col-span-3 text-xs text-slate-500 leading-relaxed">Wert = Mittel aus Zeugnis-Schnitt und KA-Schnitt (Klasse 5 bis {maxGrade}). Solange das Zeugnis des laufenden Halbjahrs noch nicht gespeichert ist, zählt der aktuelle Gesamtschnitt wie eine Zeugnisnote. Entwicklung = Trend der Zeugnisnoten. Der Vorschlag ist eine Gesprächsgrundlage, die Entscheidung trifft die Zeugniskonferenz nach den Vorgaben deiner Schule.</p>
       </section>
 
       <div className="flex flex-wrap gap-2 text-sm">
@@ -919,7 +924,7 @@ function KeyBounds({ title, hint, bounds, onSave }) {
     <div className="rounded-2xl border border-slate-100 p-3">
       <div className="font-semibold text-slate-800">{title}</div>
       <div className="text-xs text-slate-500 mb-2">{hint}</div>
-      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         {b.map((v, i) => (
           <label key={i} className="flex flex-col items-center gap-1 text-xs text-slate-500">
             <span className="font-semibold text-slate-800 text-sm">Note {i + 1}</span>
@@ -1000,7 +1005,7 @@ function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefres
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-semibold text-slate-900">Einstellungen</h1>
-        <p className="text-slate-500 text-sm">Daten, Notenschlüssel und Bausteine.</p>
+        <p className="text-slate-500 text-sm">Daten, Notenschlüssel und Beobachtungen.</p>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-5 items-start">
@@ -1088,7 +1093,8 @@ function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefres
         <GradeKeyEditor state={state} update={update} notify={notify} />
 
         <section className={`${card} p-4 sm:p-5`}>
-          <h2 className="font-display text-lg font-semibold mb-3">Bausteine</h2>
+          <h2 className="font-display text-lg font-semibold mb-1">Beobachtungen</h2>
+          <p className="text-sm text-slate-500 mb-3">Die Stichworte, die du beim Bewerten einer Stunde antippen kannst.</p>
           <div className="space-y-3 mb-4">
             {['pos', 'orga', 'stoer'].map((cat) => (
               <div key={cat}>
@@ -1111,15 +1117,15 @@ function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefres
           <form className="flex flex-wrap gap-2" onSubmit={(e) => {
             e.preventDefault();
             const l = newTag.label.trim(); if (!l) return;
-            if (state.tags.some((t) => t.label.toLowerCase() === l.toLowerCase())) { notify('Diesen Baustein gibt es schon', 'err'); return; }
+            if (state.tags.some((t) => t.label.toLowerCase() === l.toLowerCase())) { notify('Diese Beobachtung gibt es schon', 'err'); return; }
             update((s) => { s.tags.push({ id: 't_' + L.uid(), label: l, cat: newTag.cat }); });
-            setNewTag({ ...newTag, label: '' }); notify(`Baustein „${l}“ hinzugefügt`);
+            setNewTag({ ...newTag, label: '' }); notify(`„${l}“ hinzugefügt`);
           }}>
-            <input id="new-tag" className={`${input} flex-1 min-w-[160px]`} placeholder="z. B. Hausaufgabe vorgestellt" value={newTag.label} onChange={(e) => setNewTag({ ...newTag, label: e.target.value })} aria-label="Neuer Baustein" />
+            <input id="new-tag" className={`${input} flex-1 min-w-[160px]`} placeholder="z. B. Hausaufgabe vorgestellt" value={newTag.label} onChange={(e) => setNewTag({ ...newTag, label: e.target.value })} aria-label="Neue Beobachtung" />
             <select id="new-tag-cat" className={`${input} !w-auto`} value={newTag.cat} onChange={(e) => setNewTag({ ...newTag, cat: e.target.value })} aria-label="Kategorie">
               <option value="pos">Positiv (grün)</option><option value="orga">Orga (gelb)</option><option value="stoer">Störung (rot)</option>
             </select>
-            <button className={btnPrimary} type="submit" disabled={!newTag.label.trim()}><Plus size={18} />Baustein</button>
+            <button className={btnPrimary} type="submit" disabled={!newTag.label.trim()}><Plus size={18} />Hinzufügen</button>
           </form>
         </section>
 

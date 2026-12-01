@@ -491,7 +491,7 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly }
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-semibold text-slate-900">Notenbuch</h1>
-          <p className="text-slate-500 text-sm">Noten 1 bis 6, auch <span className="font-mono">2+</span> oder <span className="font-mono">2-</span>. Leer heißt nicht mitgeschrieben. Mit Höchstpunktzahl trägst du Punkte ein.</p>
+          <p className="text-slate-500 text-sm">Noten wie <span className="font-mono">2</span>, <span className="font-mono">2+</span> oder <span className="font-mono">3-</span> eintippen. Leer heißt: nicht mitgeschrieben.</p>
         </div>
         {!form && !readOnly && <button className={btnPrimary} onClick={() => setForm({ id: null, title: '', type: L.hasKA(course) ? 'KA' : 'LZK', date: L.todayISO(), weight: 1 })}><Plus size={18} />Neue Prüfung</button>}
       </div>
@@ -595,7 +595,7 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-semibold text-slate-900">Notenschluss &amp; Zeugnis-Vorschlag</h1>
-          <p className="text-slate-500 text-sm">Tippe auf einen Schüler für die Chronologie.</p>
+          <p className="text-slate-500 text-sm">Tippe auf einen Schüler, um alle Stunden und Noten zu sehen.</p>
         </div>
         <button className={btnGhost} onClick={() => offer(csvName, L.buildCSV(sorted))}><FileSpreadsheet size={18} />CSV für Excel</button>
       </div>
@@ -636,9 +636,9 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
               <th className="px-3 py-3 font-semibold text-right">SoMi<Help label="Was heißt SoMi?">Sonstige Mitarbeit: aus deinen Stundenbewertungen (++ bis --) und den Lernzielkontrollen. Wie stark die LZK zählen, stellst du oben ein.</Help></th>
               {withKA && <th className="px-3 py-3 font-semibold text-right">Schriftl.<Help label="Was heißt Schriftl.?">Schnitt der Klassenarbeiten, gewichtet mit dem Faktor der Arbeit.</Help></th>}
               <th className="px-3 py-3 font-semibold text-right">Gesamt<Help label="Was heißt Gesamt?">Schriftlich und SoMi zusammen, im Verhältnis, das du oben einstellst. Fehlt ein Teil, zählt der andere allein.</Help></th>
-              <th className="px-3 py-3 font-semibold text-center">Zeugnis<Help label="Was heißt Zeugnis?">Vorschlag für die Zeugnisnote: der Gesamtschnitt, ab x,50 aufgerundet. Festgelegt wird sie beim Festschreiben.</Help></th>
+              <th className="px-3 py-3 font-semibold text-center">Zeugnis<Help label="Was heißt Zeugnis?">Vorschlag für die Zeugnisnote: der Gesamtschnitt, ab x,50 aufgerundet. Festgelegt wird sie unter „Kurs verwalten“ beim Halbjahreszeugnis oder Schuljahresabschluss.</Help></th>
               <th className="px-3 py-3 font-semibold text-center">Tendenz<Help label="Was heißt Tendenz?">Vergleicht die erste mit der zweiten Hälfte der Stundenbewertungen. Pfeil nach oben heißt: wird besser.</Help></th>
-              <th className="px-3 py-3 font-semibold">Bausteine</th>
+              <th className="px-3 py-3 font-semibold">Beobachtungen</th>
             </tr>
           </thead>
           <tbody>
@@ -698,9 +698,9 @@ function StudentDetail({ pid, onClose, rows, course, tagsById, openPupil }) {
         <div className={`rounded-xl px-3 py-2 ${r.kipp ? 'bg-amber-50' : 'bg-sky-50'}`}><div className="text-[11px] uppercase tracking-wider text-slate-500">Zeugnis</div><div className="font-display text-xl font-semibold text-slate-900 flex items-center gap-2">{r.report ?? '–'}<TrendIcon trend={r.trend} /></div></div>
       </div>
       {r.kipp && <p className="mt-2 text-sm text-amber-800 flex items-center gap-1.5"><AlertTriangle size={16} />Wackel-Kandidat: Der Schnitt liegt nah an der Grenze. Hier lohnt der Blick auf die Tendenz.</p>}
-      {r.tagList.length > 0 && <div className="mt-4"><div className={label}>Baustein-Bilanz</div><div className="flex flex-wrap gap-1.5">{r.tagList.map((t) => <TagPill key={t.tag.id} tag={t.tag} n={t.n} />)}</div></div>}
+      {r.tagList.length > 0 && <div className="mt-4"><div className={label}>Beobachtungen</div><div className="flex flex-wrap gap-1.5">{r.tagList.map((t) => <TagPill key={t.tag.id} tag={t.tag} n={t.n} />)}</div></div>}
       <div className="mt-5">
-        <div className={label}>Chronologie</div>
+        <div className={label}>Alle Stunden und Noten</div>
         {items.length === 0 && <p className="text-slate-500 text-sm">Noch keine Einträge.</p>}
         <ol className="relative border-l-2 border-slate-100 ml-2 space-y-3">
           {items.map((it, i) => (
@@ -869,7 +869,7 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
           <h1 className="font-display text-2xl font-semibold text-slate-900">Kurs verwalten</h1>
           <p className="text-slate-500 text-sm">{course.name} · {course.subject} · {course.grade ? `Klasse ${course.grade} · ` : ''}{course.schoolYear}</p>
         </div>
-        {!ro && <button className={btnGhost} onClick={() => setEditing(true)}><Pencil size={18} />Kursdaten ändern</button>}
+        {!ro && <button className={btnGhost} onClick={() => setEditing(true)}><Pencil size={18} />Name und Stundenplan ändern</button>}
       </div>
 
       {ro && (
@@ -918,6 +918,7 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
           </ul>
           {!ro && (
             <>
+              <label className={label} htmlFor="new-student">Neuer Schüler</label>
               <form className="flex gap-2 mb-3" onSubmit={(e) => { e.preventDefault(); const nm = newName.trim(); const known = state.pupils.some((p) => p.name.toLowerCase() === nm.toLowerCase()); update((s) => { const c = s.courses.find((x) => x.id === course.id); addNamesToCourse(s, c, [nm]); }); setNewName(''); notify(known ? `${nm} hinzugefügt und mit vorhandener Akte verknüpft` : `${nm} hinzugefügt`); }}>
                 <input id="new-student" className={`${input} flex-1`} placeholder="Name oder Kürzel" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="Neuer Schüler" />
                 <button className={btnPrimary} type="submit" disabled={!newName.trim()}><Plus size={18} />Hinzufügen</button>
@@ -960,7 +961,7 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
         </section>
       </div>
 
-      <Modal open={editing} onClose={() => setEditing(false)} title="Kursdaten ändern">
+      <Modal open={editing} onClose={() => setEditing(false)} title="Name und Stundenplan ändern">
         {editing && <CourseForm initial={{ id: course.id, name: course.name, subject: course.subject, grade: course.grade, schoolYear: course.schoolYear, schedule: course.schedule || [] }} state={state}
           onCancel={() => setEditing(false)} onSave={(f) => { upd((c) => { L.editCourse(c, f); }, (s) => L.recomputePointExams(s, course.id)); setEditing(false); notify('Kursdaten gespeichert'); }} />}
       </Modal>
@@ -1111,7 +1112,7 @@ function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfi
   const [withKA, setWithKA] = useState(true);
   const [archiveAfter, setArchiveAfter] = useState(false);
   return (
-    <Modal open onClose={onClose} title={archiveMode ? `Schuljahr abschließen: ${course.name} ${course.subject}` : `Noten festschreiben: ${half}. Halbjahr`}
+    <Modal open onClose={onClose} title={archiveMode ? `Schuljahr abschließen: ${course.name} ${course.subject}` : `Halbjahreszeugnis: ${course.name} ${course.subject}`}
       footer={<div className="flex flex-wrap items-center gap-3 justify-end">
         <button className={btnGhost} onClick={onClose}>Abbrechen</button>
         <button className={btnPrimary} onClick={() => onConfirm(finals, archiveMode || withKA, archiveMode || archiveAfter)}>{archiveMode ? <><Archive size={18} />Speichern &amp; abschließen</> : <><Check size={18} />In Schülerakten speichern</>}</button>
@@ -1122,7 +1123,7 @@ function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfi
           <p><b>Schritt 2:</b> Tippe auf „Speichern &amp; abschließen“. Zeugnisnoten und Klassenarbeiten kommen in die Schülerakten, der Kurs wandert zu „Frühere Schuljahre“.</p>
           {course.draft && <p className="text-amber-700">Die offene Stunde wird dabei verworfen.</p>}
         </div>
-      ) : <p className="text-sm text-slate-600 mb-3">Rechts steht die Zeugnisnote, die gespeichert wird. Die App schlägt den gerundeten Schnitt vor, du kannst jede Note ändern.</p>}
+      ) : <p className="text-sm text-slate-600 mb-3">Rechts steht die Zeugnisnote, die gespeichert wird. Die App schlägt den gerundeten Schnitt vor, du kannst jede Note ändern. Die Klassenarbeitsnoten kommen automatisch mit in die Schülerakten.</p>}
       <div className="flex items-center gap-3 pb-1 border-b border-slate-200 text-xs font-semibold text-slate-500">
         <span className="flex-1">Schüler</span><span className="w-28 text-right">Berechneter Schnitt</span><span className="w-20 text-center">Zeugnisnote</span>
       </div>
@@ -1140,7 +1141,6 @@ function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfi
           );
         })}
       </ul>
-      {!archiveMode && <label className="mt-4 flex items-center gap-3 min-h-[44px]"><input type="checkbox" className="h-5 w-5 accent-sky-800" checked={withKA} onChange={(e) => setWithKA(e.target.checked)} />Klassenarbeitsnoten mit übernehmen</label>}
     </Modal>
   );
 }

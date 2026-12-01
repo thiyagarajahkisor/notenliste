@@ -583,7 +583,7 @@ const periodIndex = (e) => (Number(e.grade) || 0) * 2 + ((Number(e.half) || 1) -
 
 export function buildCSV(rows) {
   const trendTxt = { up: 'steigend', flat: 'konstant', down: 'fallend' };
-  const head = ['Schüler', 'Bewertete Stunden', 'Fehlstunden', 'Stundenschnitt', 'LZK-Schnitt', 'SoMi', 'Schriftlich (KA)', 'Gesamt', 'Zeugnis-Vorschlag', 'Wackel-Kandidat', 'Tendenz', 'Bausteine'];
+  const head = ['Schüler', 'Bewertete Stunden', 'Fehlstunden', 'Stundenschnitt', 'LZK-Schnitt', 'SoMi', 'Schriftlich (KA)', 'Gesamt', 'Zeugnis-Vorschlag', 'Wackel-Kandidat', 'Tendenz', 'Beobachtungen'];
   return csv([head, ...rows.map(({ pupil, r }) => [
     pupil.name, r.lessonCount, r.missing, fmtNum(r.lessonAvg), fmtNum(r.lzkAvg), fmtNum(r.somi), fmtNum(r.kaAvg), fmtNum(r.total),
     r.report ?? '', r.kipp ? 'ja' : '', r.trend ? trendTxt[r.trend] : '', r.tagList.map((t) => `${t.n}x ${t.tag.label}`).join(', '),
