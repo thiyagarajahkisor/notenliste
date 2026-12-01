@@ -489,8 +489,8 @@ export function copyKAToHistory(state, courseId) {
 // Folgekurs fürs nächste Schuljahr: gleiche Schüler, Klasse + 1, Name mit hochgezählter Zahl (7b → 8b, 8.1 E → 9.1 E)
 export const nextSchoolYear = (sy) => { const a = parseInt(String(sy), 10); return Number.isFinite(a) ? `${a + 1}/${String((a + 2) % 100).padStart(2, '0')}` : currentSchoolYear(); };
 export const nextCourseName = (name) => String(name || '').replace(/\d+/, (n) => String(Number(n) + 1));
-export function followUpCourse(course, name) {
-  const c = newCourse({ name, subject: course.subject, grade: course.grade ? Number(course.grade) + 1 : null, schoolYear: nextSchoolYear(course.schoolYear), studentIds: [...course.studentIds] });
+export function followUpCourse(course, name, ids) {
+  const c = newCourse({ name, subject: course.subject, grade: course.grade ? Number(course.grade) + 1 : null, schoolYear: nextSchoolYear(course.schoolYear), studentIds: (ids || course.studentIds).filter((id) => course.studentIds.includes(id)) });
   if (course.settings) c.settings = { ...course.settings };
   return c;
 }
@@ -519,6 +519,18 @@ export function deleteCourse(state, courseId) {
   });
   const used = new Set(state.courses.flatMap((x) => x.studentIds));
   state.pupils = state.pupils.filter((p) => used.has(p.id) || (state.history[p.id] || []).length);
+}
+// Schülerakte endgültig löschen: aus allen Kursen, Stunden, Prüfungen und der Akte
+export function deletePupil(state, pid) {
+  state.pupils = state.pupils.filter((p) => p.id !== pid);
+  delete state.history[pid];
+  state.courses.forEach((c) => {
+    c.studentIds = c.studentIds.filter((x) => x !== pid);
+    c.lessons.forEach((l) => { if (l.entries) delete l.entries[pid]; });
+    c.exams.forEach((x) => { if (x.grades) delete x.grades[pid]; if (x.points) delete x.points[pid]; });
+    if (c.draft && c.draft.entries) delete c.draft.entries[pid];
+    if (c.seating && c.seating.pos) delete c.seating.pos[pid];
+  });
 }
 export const courseHistoryCount = (state, courseId) =>
   Object.values(state.history).reduce((n, list) => n + list.filter((e) => e.courseId === courseId).length, 0);

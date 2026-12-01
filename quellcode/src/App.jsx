@@ -750,6 +750,11 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
         );
       })}
       {courses.length > 0 && <p className="mt-5 text-xs text-slate-500">Kurse: {courses.map((c) => `${c.name} ${c.subject} (${c.schoolYear}${c.archived ? ', abgeschlossen' : ''})`).join(' · ')}</p>}
+      <details className="mt-5 pt-4 border-t border-slate-100 text-sm">
+        <summary className="cursor-pointer text-slate-500 min-h-[36px]">Akte löschen</summary>
+        <p className="text-slate-600 my-2">Löscht {pupil.name} endgültig: die Akte mit allen Noten und alle Einträge in Kursen, auch in früheren Schuljahren. Zum Beispiel aus Datenschutzgründen, wenn das Kind die Schule verlassen hat. Sichere vorher den Schülerbogen als PDF.</p>
+        <ConfirmButton confirmText="Ja, endgültig löschen" icon={<Trash2 size={16} />} onConfirm={() => { update((s) => L.deletePupil(s, pid)); notify(`Akte von ${pupil.name} gelöscht`); onClose(); }}>Akte endgültig löschen</ConfirmButton>
+      </details>
     </Modal>
   );
 }

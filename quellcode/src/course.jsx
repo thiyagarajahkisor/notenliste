@@ -900,7 +900,7 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
             {pupils.map((p) => (
               <li key={p.id} className="py-1.5 flex items-center gap-2">
                 <button className="flex-1 text-left min-h-[44px] font-medium hover:text-sky-800" onClick={() => openPupil(p.id)}>{p.name}</button>
-                {!ro && <ActionButton className={btnGhost} icon={<UserMinus size={16} />} onConfirm={() => { upd((c) => { c.studentIds = c.studentIds.filter((x) => x !== p.id); if (c.draft) delete c.draft.entries[p.id]; }); notify(`${p.name} aus dem Kurs genommen`); }}><span className="sr-only">Aus Kurs nehmen</span></ActionButton>}
+                {!ro && <ActionButton className={`${btnGhost} !text-sm`} icon={<UserMinus size={16} />} onConfirm={() => { upd((c) => { c.studentIds = c.studentIds.filter((x) => x !== p.id); if (c.draft) delete c.draft.entries[p.id]; }); notify(`${p.name} aus dem Kurs genommen. Die Akte bleibt.`); }}>Entfernen</ActionButton>}
               </li>
             ))}
             {pupils.length === 0 && <li className="py-2 text-slate-500 text-sm">Noch keine Schüler.</li>}
@@ -973,11 +973,12 @@ export function CourseMenu({ state, update, notify, course, tagsById, start = 'm
   const title = `${course.name} ${course.subject}`;
   const archiveNow = () => { update((s) => L.archiveCourse(s, course.id)); notify(`${title} ist abgeschlossen. Die Noten stehen in den Schülerakten.`); setStep('next'); };
   const [nextName, setNextName] = useState(() => L.nextCourseName(course.name));
+  const [keep, setKeep] = useState(() => new Set(course.studentIds));
   const finish = () => { onClose(); onDone && onDone(); };
   const createNext = () => {
-    const nc = L.followUpCourse(course, nextName.trim() || L.nextCourseName(course.name));
+    const nc = L.followUpCourse(course, nextName.trim() || L.nextCourseName(course.name), [...keep]);
     update((s) => { s.courses.unshift(nc); });
-    notify(`${nc.name} ${nc.subject} für ${nc.schoolYear} angelegt, mit denselben Schülern`);
+    notify(`${nc.name} ${nc.subject} für ${nc.schoolYear} angelegt, mit ${nc.studentIds.length} Schülern`);
     finish();
   };
   const lastYear = Number(course.grade) >= 10;
@@ -1039,12 +1040,26 @@ export function CourseMenu({ state, update, notify, course, tagsById, start = 'm
             <>
               <div>
                 <p className="font-semibold text-slate-800">Unterrichtest du die Gruppe im nächsten Schuljahr weiter?</p>
-                <p className="text-sm text-slate-600">Dann lege ich den neuen Kurs gleich an, mit denselben {course.studentIds.length} Schülern. Die Schülerakten laufen einfach weiter.</p>
+                <p className="text-sm text-slate-600">Dann entsteht der neue Kurs gleich mit denselben Schülern. Die Schülerakten laufen einfach weiter.</p>
               </div>
               <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
                 <div><label className={label} htmlFor="next-name">Neuer Kurs</label><input id="next-name" className={input} value={nextName} onChange={(e) => setNextName(e.target.value)} /></div>
                 <div className="text-sm text-slate-500 pb-3">{course.subject}{course.grade ? ` · Klasse ${Number(course.grade) + 1}` : ''} · {L.nextSchoolYear(course.schoolYear)}</div>
               </div>
+              {pupils.length > 0 && (
+                <div>
+                  <div className={label}>Wer kommt mit? ({keep.size} von {pupils.length})</div>
+                  <p className="text-xs text-slate-500 mb-2">Nimm den Haken weg bei Schülern, die nicht versetzt werden oder die Schule verlassen. Ihre Akten bleiben erhalten.</p>
+                  <div className="grid grid-cols-2 gap-1 max-h-[200px] overflow-y-auto">
+                    {pupils.map((p) => (
+                      <label key={p.id} className="flex items-center gap-2 min-h-[40px] rounded-lg px-2 hover:bg-slate-50">
+                        <input type="checkbox" className="h-5 w-5 accent-sky-800" checked={keep.has(p.id)} onChange={(e) => { const n = new Set(keep); if (e.target.checked) n.add(p.id); else n.delete(p.id); setKeep(n); }} />
+                        <span className={`truncate ${keep.has(p.id) ? 'text-slate-800' : 'text-slate-400 line-through'}`}>{p.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="flex flex-wrap gap-2 justify-end">
                 <button className={btnGhost} onClick={finish}>Nein, fertig</button>
                 <button className={btnPrimary} onClick={createNext}><Plus size={18} />Ja, Kurs anlegen</button>
