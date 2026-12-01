@@ -1000,6 +1000,15 @@ function EncryptionBox({ state, sync, syncRef, notify, doRefresh }) {
   const [err, setErr] = useState('');
   const on = C.isOn();
   const withToken = () => (D.hasValidToken() ? Promise.resolve() : D.requestToken(false));
+  // Vor dem Festlegen erst abgleichen: Hat ein anderes Gerät schon ein Passwort festgelegt, fragt die App danach.
+  const openForm = () => {
+    setBusy(true); setErr('');
+    const ready = withToken(); // im Tipp-Ereignis starten
+    ready.then(() => syncRef.current.syncNow()).catch(() => {}).then(() => {
+      setBusy(false);
+      if (syncRef.current && syncRef.current.status.mode !== 'locked') setForm(true);
+    });
+  };
   const save = async (e) => {
     e.preventDefault();
     if (pw.a.length < 8) { setErr('Bitte mindestens 8 Zeichen.'); return; }
@@ -1007,8 +1016,10 @@ function EncryptionBox({ state, sync, syncRef, notify, doRefresh }) {
     setBusy(true); setErr('');
     const ready = withToken(); // im Tipp-Ereignis starten
     try {
-      await C.setPassword(pw.a);
       await ready;
+      await syncRef.current.syncNow(); // erst prüfen, ob Drive schon verschlüsselt ist
+      if (syncRef.current.status.mode === 'locked' && !on) { setBusy(false); setForm(false); return; }
+      await C.setPassword(pw.a);
       await syncRef.current.syncNow(); // schreibt die Drive-Datei verschlüsselt neu
       setForm(false); setPw({ a: '', b: '' }); setTick((t) => t + 1);
       notify('Verschlüsselung ist an. Google sieht nur noch Zeichensalat.', 'info');
@@ -1042,7 +1053,7 @@ function EncryptionBox({ state, sync, syncRef, notify, doRefresh }) {
       <p className="text-sm text-slate-600 mt-0.5">{on ? 'Abgleich und Backups in Google Drive sind mit deinem Passwort verschlüsselt. Google kann Namen und Noten nicht lesen.' : 'Mit einem Passwort werden Abgleich und Backups verschlüsselt. Dann kann Google Namen und Noten nicht mehr lesen.'}</p>
       {!form && (
         <div className="flex flex-wrap gap-2 mt-2">
-          <button className={on ? btnGhost : btnPrimary} onClick={() => { setForm(true); setErr(''); }}><KeyRound size={18} />{on ? 'Passwort ändern' : 'Passwort festlegen'}</button>
+          <button className={on ? btnGhost : btnPrimary} disabled={busy} onClick={openForm}>{busy ? <Loader2 size={18} className="animate-spin" /> : <KeyRound size={18} />}{on ? 'Passwort ändern' : 'Passwort festlegen'}</button>
           {on && <ConfirmButton className={btnGhost} confirmText="Ja, alte löschen" icon={<Trash2 size={18} />} disabled={busy} onConfirm={replaceBackups}>Alte unverschlüsselte Backups löschen</ConfirmButton>}
           {on && <ConfirmButton className={btnGhost} confirmText="Ja, ausschalten" onConfirm={() => { C.turnOff(); setTick((t) => t + 1); doRefresh(false); notify('Verschlüsselung ist aus.'); }}>Ausschalten</ConfirmButton>}
         </div>
