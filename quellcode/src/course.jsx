@@ -729,12 +729,12 @@ function StudentDetail({ pid, onClose, rows, course, tagsById, openPupil }) {
 
 /* ---------- Kurs-Verwaltung: Stammdaten, Schüler, Halbjahr, Archiv ---------- */
 
-function ScheduleEditor({ value, onChange }) {
+function ScheduleEditor({ value, onChange, title }) {
   const set = (i, patch) => onChange(value.map((e, j) => (j === i ? { ...e, ...patch } : e)));
   return (
     <div className="rounded-2xl bg-slate-50 p-3">
-      <div className="text-sm font-semibold text-slate-700">Stundenplan (optional)</div>
-      <p className="text-xs text-slate-500 mb-2">Dann zeigt die Startseite unter „Heute“, welcher Kurs gerade dran ist.</p>
+      {title || <><div className="text-sm font-semibold text-slate-700">Stundenplan (optional)</div>
+      <p className="text-xs text-slate-500 mb-2">Dann zeigt die Startseite unter „Heute“, welcher Kurs gerade dran ist.</p></>}
       <div className="space-y-2">
         {value.map((e, i) => (
           <div key={i} className="flex items-center gap-2">
@@ -748,6 +748,32 @@ function ScheduleEditor({ value, onChange }) {
       </div>
       <button type="button" className={`${btnGhost} mt-2 !text-sm`} onClick={() => { const last = value[value.length - 1]; onChange([...value, { day: last ? Math.min(5, last.day + 1) : 1, time: last ? last.time : '08:00' }]); }}><Plus size={16} />Stunde hinzufügen</button>
     </div>
+  );
+}
+
+// Stundenplan für alle laufenden Kurse auf einer Seite
+export function PlanModal({ state, update, notify, onClose }) {
+  const active = state.courses.filter((c) => !c.archived);
+  const [plan, setPlan] = useState(() => Object.fromEntries(active.map((c) => [c.id, c.schedule || []])));
+  const save = () => {
+    update((s) => { s.courses.forEach((c) => { if (plan[c.id]) c.schedule = plan[c.id]; }); });
+    notify('Stundenplan gespeichert');
+    onClose();
+  };
+  return (
+    <Modal open onClose={onClose} title="Mein Stundenplan">
+      <p className="text-sm text-slate-600 mb-3">Trag bei jedem Kurs Wochentag und Beginn der Stunde ein. Dann zeigt die Startseite unter „Heute“, welcher Kurs gerade dran ist.</p>
+      <div className="space-y-3">
+        {active.map((c) => (
+          <ScheduleEditor key={c.id} value={plan[c.id]} onChange={(v) => setPlan({ ...plan, [c.id]: v })}
+            title={<div className="font-semibold text-slate-800 mb-2">{c.name} {c.subject}</div>} />
+        ))}
+      </div>
+      <div className="flex justify-end gap-2 mt-4">
+        <button type="button" className={btnGhost} onClick={onClose}>Abbrechen</button>
+        <button type="button" className={btnPrimary} onClick={save}><Check size={18} />Speichern</button>
+      </div>
+    </Modal>
   );
 }
 

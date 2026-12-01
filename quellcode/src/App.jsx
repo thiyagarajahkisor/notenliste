@@ -10,7 +10,7 @@ import * as L from './logic.js';
 import { createSync } from './sync.js';
 import * as D from './drive.js';
 import { CHIP, gradeTone, btn, btnPrimary, btnGhost, input, card, label, Logo, Modal, ConfirmButton, ActionButton, Help, TrendIcon, EmptyState, Segmented } from './ui.jsx';
-import { LessonTab, GradebookTab, DashboardTab, CourseAdminTab, CourseForm, CourseMenu, addNamesToCourse } from './course.jsx';
+import { LessonTab, GradebookTab, DashboardTab, CourseAdminTab, CourseForm, CourseMenu, PlanModal, addNamesToCourse } from './course.jsx';
 
 /* ---------- Plattform-Helfer ---------- */
 
@@ -308,6 +308,7 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
   const [creating, setCreating] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
   const [menuId, setMenuId] = useState(null);
+  const [planOpen, setPlanOpen] = useState(false);
   const menuCourse = menuId ? state.courses.find((c) => c.id === menuId) : null;
   const active = state.courses.filter((c) => !c.archived);
   const archived = state.courses.filter((c) => c.archived);
@@ -339,7 +340,7 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
         <button className={btnPrimary} onClick={() => setCreating(true)}><Plus size={18} />Neuer Kurs</button>
       </div>
 
-      <TodayCard state={state} openCourse={openCourse} onPlan={(id) => setMenuId(id)} allSubjects={allSubjects} />
+      <TodayCard state={state} openCourse={openCourse} onPlan={() => setPlanOpen(true)} allSubjects={allSubjects} />
 
       {sync.mode === 'signedout' && (
         <div className="rounded-2xl bg-white border border-sky-200 px-4 py-3 text-sm text-slate-700 flex flex-wrap items-center gap-3">
@@ -390,6 +391,7 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
         </section>
       )}
 
+      {planOpen && <PlanModal state={state} update={update} notify={notify} onClose={() => setPlanOpen(false)} />}
       {menuCourse && <CourseMenu state={state} update={update} notify={notify} course={menuCourse} tagsById={tagsById} onClose={() => setMenuId(null)} onOpen={() => openCourse(menuCourse.id)} />}
 
       <Modal open={creating} onClose={() => setCreating(false)} title="Neuer Kurs">
@@ -411,7 +413,7 @@ function TodayCard({ state, openCourse, onPlan, allSubjects }) {
       <div className="rounded-2xl bg-white border border-slate-200 px-4 py-3 text-sm text-slate-600 flex flex-wrap items-center gap-3">
         <CalendarClock size={20} className="text-sky-700" />
         <span className="flex-1 min-w-[200px]">Tipp: Trag deinen Stundenplan ein. Dann steht hier jeden Tag, welcher Kurs gerade dran ist.</span>
-        <button className={btnGhost} onClick={() => onPlan(active[0].id)}>Stundenplan eintragen</button>
+        <button className={btnGhost} onClick={onPlan}>Stundenplan eintragen</button>
       </div>
     );
   }
@@ -419,7 +421,10 @@ function TodayCard({ state, openCourse, onPlan, allSubjects }) {
   const list = L.todaysLessons(state, now);
   return (
     <section className={`${card} p-4`}>
-      <h2 className="font-display text-lg font-semibold mb-2 flex items-center gap-2"><CalendarClock size={20} className="text-sky-700" />Heute, {L.WEEKDAYS_LONG[day]}</h2>
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <h2 className="font-display text-lg font-semibold flex items-center gap-2"><CalendarClock size={20} className="text-sky-700" />Heute, {L.WEEKDAYS_LONG[day]}</h2>
+        <button className="text-sm text-sky-800 font-medium min-h-[44px] px-2 rounded-lg hover:bg-sky-50" onClick={onPlan}>Stundenplan</button>
+      </div>
       {list.length === 0 ? <p className="text-sm text-slate-500">Heute hast du laut Stundenplan keinen Unterricht in deinen Kursen.</p> : (
         <ul className="divide-y divide-slate-100">
           {list.map((x, i) => (
