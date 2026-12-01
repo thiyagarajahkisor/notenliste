@@ -486,6 +486,14 @@ export function copyKAToHistory(state, courseId) {
   });
 }
 
+// Folgekurs fürs nächste Schuljahr: gleiche Schüler, Klasse + 1, Name mit hochgezählter Zahl (7b → 8b, 8.1 E → 9.1 E)
+export const nextSchoolYear = (sy) => { const a = parseInt(String(sy), 10); return Number.isFinite(a) ? `${a + 1}/${String((a + 2) % 100).padStart(2, '0')}` : currentSchoolYear(); };
+export const nextCourseName = (name) => String(name || '').replace(/\d+/, (n) => String(Number(n) + 1));
+export function followUpCourse(course, name) {
+  const c = newCourse({ name, subject: course.subject, grade: course.grade ? Number(course.grade) + 1 : null, schoolYear: nextSchoolYear(course.schoolYear), studentIds: [...course.studentIds] });
+  if (course.settings) c.settings = { ...course.settings };
+  return c;
+}
 // Archivieren: KA-Noten sichern, Kurs schreibgeschützt ins Archiv legen
 export function archiveCourse(state, courseId) {
   const c = state.courses.find((x) => x.id === courseId);

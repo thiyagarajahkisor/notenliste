@@ -201,7 +201,7 @@ function App() {
               <button className={`${btnGhost} !px-3`} onClick={goHome} aria-label="Zur Kursübersicht"><ChevronLeft size={20} /><span className="hidden sm:inline">Kurse</span></button>
               <div className="min-w-0">
                 <div className="font-display font-semibold text-slate-900 leading-tight truncate">{course.name} · {course.subject}</div>
-                <div className="text-[11px] text-slate-500 leading-tight">{course.grade ? `Klasse ${course.grade} · ` : ''}{course.schoolYear}{course.archived ? ' · Archiv' : ''}</div>
+                <div className="text-[11px] text-slate-500 leading-tight">{course.grade ? `Klasse ${course.grade} · ` : ''}{course.schoolYear}{course.archived ? ' · abgeschlossen' : ''}</div>
               </div>
             </div>
           ) : (
@@ -229,6 +229,7 @@ function App() {
       <main className="mx-auto max-w-6xl gutter pt-5 pb-28 md:pb-12">
         {inCourse ? (
           <>
+            {course.archived && <div className="mb-4 rounded-2xl bg-slate-100 px-4 py-3 text-sm text-slate-700 flex items-center gap-2"><Archive size={18} className="text-slate-500 shrink-0" />Abgeschlossener Kurs aus dem Schuljahr {course.schoolYear}. Nur zum Ansehen.</div>}
             {courseTab === 'stunde' && <LessonTab {...ctx} course={course} pupils={pupils} goTab={goTab} />}
             {courseTab === 'notenbuch' && <GradebookTab {...ctx} course={course} pupils={pupils} readOnly={course.archived} />}
             {courseTab === 'notenschluss' && <DashboardTab {...ctx} course={course} pupils={pupils} readOnly={course.archived} />}
@@ -335,7 +336,7 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-semibold text-slate-900">Meine Kurse</h1>
-          <p className="text-slate-500 text-sm">Schuljahr {L.currentSchoolYear()} · Kurs antippen zum Öffnen, <MoreHorizontal size={16} className="inline -mt-0.5" /> zum Archivieren oder Löschen.</p>
+          <p className="text-slate-500 text-sm">Schuljahr {L.currentSchoolYear()} · Kurs antippen zum Öffnen, <MoreHorizontal size={16} className="inline -mt-0.5" /> für Schuljahr abschließen oder Löschen.</p>
         </div>
         <button className={btnPrimary} onClick={() => setCreating(true)}><Plus size={18} />Neuer Kurs</button>
       </div>
@@ -351,7 +352,7 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
       )}
       {state.isDemo && (
         <div className="rounded-2xl bg-sky-50 border border-sky-100 px-4 py-3 text-sm text-sky-900 flex flex-wrap items-center gap-2">
-          <span className="flex-1 min-w-[200px]">Du siehst Demodaten: die 7b mit Akten aus Klasse 5 und 6 und dem archivierten Kurs 6b. Unter Einstellungen startest du leer mit deinen eigenen Kursen.</span>
+          <span className="flex-1 min-w-[200px]">Du siehst Demodaten: die 7b mit Akten aus Klasse 5 und 6 und dem abgeschlossenen Kurs 6b. Unter Einstellungen startest du leer mit deinen eigenen Kursen.</span>
           <button className={btnGhost} onClick={goSettings}>Zu den Einstellungen</button>
         </div>
       )}
@@ -365,7 +366,7 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
       {active.length === 0 && (
         <div className={`${card} p-5 text-center text-slate-600`}>
           <p className="font-semibold text-slate-800 mb-1">Keine laufenden Kurse</p>
-          <p className="text-sm mb-3">Leg mit „Neuer Kurs“ einen Kurs an.{archived.length > 0 ? ' Deine abgeschlossenen Kurse findest du unten im Archiv.' : ''}</p>
+          <p className="text-sm mb-3">Leg mit „Neuer Kurs“ einen Kurs an.{archived.length > 0 ? ' Deine abgeschlossenen Kurse findest du unten unter „Frühere Schuljahre“.' : ''}</p>
           <button className={btnPrimary} onClick={() => setCreating(true)}><Plus size={18} />Neuer Kurs</button>
         </div>
       )}
@@ -376,10 +377,10 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
       {archived.length > 0 && (
         <section>
           <button className="flex items-center gap-2 min-h-[44px] font-display text-lg font-semibold text-slate-800" onClick={() => setShowArchive(!showArchive)} aria-expanded={showArchive}>
-            <Archive size={18} className="text-slate-400" />Archiv <span className="text-slate-400 font-normal tabular-nums">({archived.length})</span>
+            <Archive size={18} className="text-slate-400" />Frühere Schuljahre <span className="text-slate-400 font-normal tabular-nums">({archived.length})</span>
             <ChevronDown size={18} className={`transition ${showArchive ? 'rotate-180' : ''}`} />
           </button>
-          <p className="text-sm text-slate-500 -mt-1">Abgeschlossene Kurse, nur lesbar. Ihre Noten stehen weiter in den Schülerakten und in der Entwicklung.</p>
+          <p className="text-sm text-slate-500 -mt-1">Abgeschlossene Kurse zum Nachschauen. Aufklappen und Kurs antippen. Die Noten stehen auch in den Schülerakten.</p>
           {(showArchive || active.length === 0) && Object.keys(byYear).sort().reverse().map((y) => (
             <div key={y} className="mt-2">
               <div className={label}>Schuljahr {y}</div>
@@ -499,6 +500,10 @@ function CourseCardBody({ c, tagsById, color, onOpen, archived, state }) {
 function PupilsView({ state, openPupil }) {
   const [q, setQ] = useState('');
   const list = L.sortByName(state.pupils).filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const searching = q.trim() !== '';
+  const isCurrent = (p) => state.courses.some((c) => !c.archived && c.studentIds.includes(p.id));
+  const current = list.filter(isCurrent);
+  const former = list.filter((p) => !isCurrent(p));
   return (
     <div className="space-y-5">
       <div>
@@ -510,24 +515,42 @@ function PupilsView({ state, openPupil }) {
         <input id="pupil-search" className={`${input} pl-10`} placeholder="Name suchen" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {state.pupils.length === 0 ? <EmptyState icon={<FolderOpen />} title="Noch keine Schüler" text="Schülerakten entstehen automatisch, wenn du Schüler einem Kurs hinzufügst." /> : (
-        <ul className={`${card} divide-y divide-slate-100`}>
-          {list.map((p) => {
-            const cs = state.courses.filter((c) => c.studentIds.includes(p.id) && !c.archived);
-            const h = state.history[p.id] || [];
-            return (
-              <li key={p.id}>
-                <button onClick={() => openPupil(p.id)} className="w-full text-left px-4 py-3 flex flex-wrap items-center gap-3 hover:bg-sky-50/60 min-h-[56px]">
-                  <span className="font-semibold text-slate-800 flex-1 min-w-[140px]">{p.name}</span>
-                  <span className="flex flex-wrap gap-1">{cs.map((c) => <span key={c.id} className="rounded-full bg-sky-50 text-sky-800 border border-sky-100 px-2 py-0.5 text-xs">{c.name} {c.subject}</span>)}</span>
-                  <span className="text-xs text-slate-500 tabular-nums">{h.filter((e) => e.kind === 'zeugnis').length} Zeugnisnoten · {h.filter((e) => e.kind === 'ka').length} KAs</span>
-                </button>
-              </li>
-            );
-          })}
-          {list.length === 0 && <li className="px-4 py-3 text-slate-500 text-sm">Kein Treffer.</li>}
-        </ul>
+        <>
+          <PupilRows state={state} list={current} openPupil={openPupil} empty={searching ? 'Kein Treffer bei den aktuellen Schülern.' : 'Gerade ist kein Schüler in einem laufenden Kurs.'} />
+          {former.length > 0 && (
+            <details className="group" open={searching}>
+              <summary className="cursor-pointer list-none flex items-center gap-2 min-h-[44px] font-display text-lg font-semibold text-slate-800">
+                <ChevronDown size={18} className="text-slate-400 transition-transform group-open:rotate-180" />Ehemalige Schüler ({former.length})
+              </summary>
+              <p className="text-sm text-slate-500 mb-2">Schüler ohne laufenden Kurs, zum Beispiel nach Klasse 10. Ihre Akten bleiben vollständig erhalten. In der Akte kannst du den Schülerbogen als PDF sichern.</p>
+              <PupilRows state={state} list={former} openPupil={openPupil} former />
+            </details>
+          )}
+        </>
       )}
     </div>
+  );
+}
+
+function PupilRows({ state, list, openPupil, former, empty }) {
+  return (
+    <ul className={`${card} divide-y divide-slate-100`}>
+      {list.map((p) => {
+        const mine = state.courses.filter((c) => c.studentIds.includes(p.id));
+        const cs = former ? mine.slice().sort((a, b) => (a.schoolYear < b.schoolYear ? 1 : -1)).slice(0, 1) : mine.filter((c) => !c.archived);
+        const h = state.history[p.id] || [];
+        return (
+          <li key={p.id}>
+            <button onClick={() => openPupil(p.id)} className="w-full text-left px-4 py-3 flex flex-wrap items-center gap-3 hover:bg-sky-50/60 min-h-[56px]">
+              <span className={`font-semibold flex-1 min-w-[140px] ${former ? 'text-slate-600' : 'text-slate-800'}`}>{p.name}</span>
+              <span className="flex flex-wrap gap-1">{cs.map((c) => <span key={c.id} className={`rounded-full px-2 py-0.5 text-xs border ${former ? 'bg-slate-50 text-slate-600 border-slate-200' : 'bg-sky-50 text-sky-800 border-sky-100'}`}>{former ? `zuletzt ${c.name} ${c.subject} (${c.schoolYear})` : `${c.name} ${c.subject}`}</span>)}</span>
+              <span className="text-xs text-slate-500 tabular-nums">{h.filter((e) => e.kind === 'zeugnis').length} Zeugnisnoten · {h.filter((e) => e.kind === 'ka').length} KAs</span>
+            </button>
+          </li>
+        );
+      })}
+      {list.length === 0 && <li className="px-4 py-3 text-slate-500 text-sm">{empty || 'Kein Treffer.'}</li>}
+    </ul>
   );
 }
 
@@ -726,7 +749,7 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
           </div>
         );
       })}
-      {courses.length > 0 && <p className="mt-5 text-xs text-slate-500">Kurse: {courses.map((c) => `${c.name} ${c.subject} (${c.schoolYear}${c.archived ? ', Archiv' : ''})`).join(' · ')}</p>}
+      {courses.length > 0 && <p className="mt-5 text-xs text-slate-500">Kurse: {courses.map((c) => `${c.name} ${c.subject} (${c.schoolYear}${c.archived ? ', abgeschlossen' : ''})`).join(' · ')}</p>}
     </Modal>
   );
 }
@@ -814,7 +837,7 @@ function EGView({ state, update, tagsById, openPupil, offer }) {
       <section className={`${card} p-4 sm:p-5 grid sm:grid-cols-2 lg:grid-cols-3 gap-4`}>
         <div><label className={label} htmlFor="eg-course">Kurs</label>
           <select id="eg-course" className={input} value={courseId} onChange={(e) => setCourseSel(e.target.value)}>
-            {candidates.map((c) => <option key={c.id} value={c.id}>{c.name} {c.subject} ({c.schoolYear}){c.archived ? ' – Archiv' : ''}</option>)}
+            {candidates.map((c) => <option key={c.id} value={c.id}>{c.name} {c.subject} ({c.schoolYear}){c.archived ? ' – abgeschlossen' : ''}</option>)}
             <option value="all">Alle Mathe-Schüler</option>
           </select></div>
         <div>
