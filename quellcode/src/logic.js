@@ -459,7 +459,7 @@ export function computeStudent(pid, course, tagsById, half = courseHalf(course))
   }
   const tagList = Object.entries(tagCount).map(([id, n]) => ({ tag: tagsById[id], n }))
     .sort((a, b) => b.n - a.n || a.tag.label.localeCompare(b.tag.label, 'de'));
-  return { lessonAvg, lessonCount: lessonVals.length, missing, lzkAvg, kaAvg, somi, total, report: tendencyReport(total), risk: isAtRisk(total), trend, tagList };
+  return { lessonAvg, lessonCount: lessonVals.length, missing, lzkAvg, kaAvg, somi, total, report: tendencyReport(total), risk: isAtRisk(total), absent: missing >= 3 && missing / (lessonVals.length + missing) >= 0.2, trend, tagList };
 }
 
 // Sortierung nach Nachname: „Nachname, Vorname“ → Teil vor dem Komma, sonst letztes Wort
@@ -473,6 +473,14 @@ export const compareNames = (a, b) => surnameKey(a).localeCompare(surnameKey(b),
 // Kurse nach Klasse aufsteigend (5, 6, … 10), dann nach Name (8.1 vor 8.2), dann Fach
 export const compareCourses = (a, b) => (Number(a.grade) || 99) - (Number(b.grade) || 99)
   || String(a.name || '').localeCompare(String(b.name || ''), 'de', { numeric: true }) || String(a.subject || '').localeCompare(String(b.subject || ''), 'de');
+// Notenspiegel: Anzahl der Noten 1 bis 6 (2+ und 2- zählen als 2)
+export const gradeCounts = (values) => {
+  const c = [0, 0, 0, 0, 0, 0];
+  values.filter((v) => v != null).forEach((v) => { c[Math.min(6, Math.max(1, Math.round(v))) - 1]++; });
+  return c;
+};
+// Mehr als ein Drittel mangelhaft oder ungenügend: Klassenarbeit braucht die Zustimmung der Schulleitung
+export const needsApproval = (counts) => { const n = counts.reduce((a, b) => a + b, 0); return n > 0 && (counts[4] + counts[5]) * 3 > n; };
 export const sortByName = (list) => [...list].sort((a, b) => compareNames(a.name, b.name));
 
 export function coursePupils(state, course) {

@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Plus, Trash2, Pencil, Check, X, ChevronLeft, ChevronRight, History, Save, Users, BookOpen,
-  AlertTriangle, FileSpreadsheet, TrendingUp, TrendingDown, ArrowRight, Archive, ArchiveRestore, Lock, FolderOpen, UserMinus, Search,
+  AlertTriangle, FileSpreadsheet, Printer, TrendingUp, TrendingDown, ArrowRight, Archive, ArchiveRestore, Lock, FolderOpen, UserMinus, Search,
 } from 'lucide-react';
 import * as L from './logic.js';
 import {
@@ -557,6 +558,26 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly, 
                 {exams.map((ex) => { const a = avgOf(ex); return <td key={ex.id} className="px-2 py-3"><span className={`font-semibold tabular-nums ${gradeTone(a.avg)}`}>{L.fmtNum(a.avg)}</span> <span className="text-xs text-slate-400">({a.n}/{pupils.length})</span></td>; })}
                 <td aria-hidden="true" />
               </tr>
+              <tr>
+                <td className="sticky left-0 z-10 bg-white px-4 pb-3 align-top text-xs font-semibold uppercase tracking-wider text-slate-500">Notenspiegel</td>
+                {exams.map((ex) => {
+                  const cnt = L.gradeCounts(pupils.map((p) => ex.grades[p.id]));
+                  const warn = ex.type === 'KA' && L.needsApproval(cnt);
+                  return (
+                    <td key={ex.id} className="px-2 pb-3 align-top">
+                      <div className="flex gap-1" aria-label={`Notenspiegel ${ex.title}`}>
+                        {cnt.map((n, i) => (
+                          <div key={i} className={`w-6 rounded-md text-center leading-tight py-0.5 ${n ? 'bg-slate-100' : 'bg-slate-50'}`}>
+                            <div className="text-[10px] text-slate-400">{i + 1}</div><div className={`text-xs font-semibold tabular-nums ${n ? 'text-slate-800' : 'text-slate-300'}`}>{n}</div>
+                          </div>
+                        ))}
+                      </div>
+                      {warn && <div className="mt-1.5 text-[11px] leading-snug text-orange-800 flex gap-1"><AlertTriangle size={13} className="shrink-0 mt-px" />Mehr als ⅓ mit 5 oder 6: Schulleitung muss zustimmen.</div>}
+                    </td>
+                  );
+                })}
+                <td aria-hidden="true" />
+              </tr>
             </tfoot>
           </table>
         </div>
@@ -566,6 +587,53 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly, 
 }
 
 /* ---------- Notenschluss ---------- */
+
+// Elternsprechtag: alle Schüler eines Kurses auf einer Seite, mit Platz für Notizen
+function ParentsSheet({ course, rows, state, half, withKA }) {
+  const quarters = L.hasQuarters(course);
+  const qOf = (pid) => (state.history[pid] || []).find((e) => e.id === `${pid}_${course.id}_q${half}`);
+  return (
+    <div className="print-sheet">
+      <div className="flex items-center gap-3 border-b border-slate-300 pb-2 mb-3">
+        <img src="icons/logo.png" alt="" style={{ width: 40, height: 40 }} />
+        <div className="flex-1"><div className="text-lg font-semibold">Elternsprechtag: {course.name} {course.subject}</div><div className="text-xs text-slate-600">{course.grade ? `Klasse ${course.grade} · ` : ''}{course.schoolYear} · {half}. Halbjahr · Stand {L.fmtDate(L.todayISO())}</div></div>
+      </div>
+      <table className="w-full border-collapse" style={{ fontSize: '9pt' }}>
+        <thead>
+          <tr className="text-left border-b-2 border-slate-400">
+            <th className="p-1">Schüler</th>
+            {quarters && <th className="p-1 text-center">Quartal</th>}
+            {withKA && <th className="p-1 text-center">Schriftl.</th>}
+            <th className="p-1 text-center">SoMi</th>
+            <th className="p-1 text-center">Schnitt</th>
+            <th className="p-1 text-center">Note jetzt</th>
+            <th className="p-1 text-center">Gefehlt</th>
+            <th className="p-1">Beobachtungen</th>
+            <th className="p-1" style={{ width: '28%' }}>Notizen</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ pupil, r }) => {
+            const q = quarters && qOf(pupil.id);
+            return (
+              <tr key={pupil.id} className="border-b border-slate-300 no-break align-top">
+                <td className="p-1 font-semibold whitespace-nowrap">{pupil.name}{r.risk ? ' (gefährdet)' : ''}</td>
+                {quarters && <td className="p-1 text-center">{q ? L.fmtGrade(q.value) : '–'}</td>}
+                {withKA && <td className="p-1 text-center">{L.fmtNum(r.kaAvg)}</td>}
+                <td className="p-1 text-center">{L.fmtNum(r.somi)}</td>
+                <td className="p-1 text-center">{L.fmtNum(r.total)}</td>
+                <td className="p-1 text-center font-semibold">{r.report == null ? '–' : L.fmtGrade(r.report)}</td>
+                <td className="p-1 text-center">{r.missing ? `${r.missing}×` : '–'}</td>
+                <td className="p-1">{r.tagList.slice(0, 4).map((t) => `${t.tag.label} (${t.n}×)`).join(', ') || '–'}</td>
+                <td className="p-1" style={{ height: '13mm' }} />
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function ShareSlider({ id, title, left, right, value, onChange, disabled, help }) {
   return (
@@ -601,6 +669,13 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
   const classAvg = withTotal.length ? withTotal.reduce((a, x) => a + x.r.total, 0) / withTotal.length : null;
   const dist = [1, 2, 3, 4, 5, 6].map((g) => rows.filter((x) => x.r.report != null && Math.round(x.r.report) === g).length);
   const maxDist = Math.max(1, ...dist);
+  const [printing, setPrinting] = useState(false);
+  const printList = () => {
+    setPrinting(true);
+    const done = () => { setPrinting(false); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => window.print(), 150);
+  };
   const csvName = `Notenschluss_${course.name}_${course.subject || 'Fach'}_${L.todayISO()}.csv`.replace(/[\s/]+/g, '_');
 
   return (
@@ -610,8 +685,12 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
           <h1 className="font-display text-2xl font-semibold text-slate-900">Notenschluss &amp; Zeugnis-Vorschlag</h1>
           <p className="text-slate-500 text-sm">Tippe auf einen Schüler, um alle Stunden und Noten zu sehen.</p>
         </div>
-        <button className={btnGhost} onClick={() => offer(csvName, L.buildCSV(sorted))}><FileSpreadsheet size={18} />CSV für Excel</button>
+        <div className="flex flex-wrap gap-2">
+          <button className={btnGhost} onClick={printList}><Printer size={18} />Elternsprechtag-Liste</button>
+          <button className={btnGhost} onClick={() => offer(csvName, L.buildCSV(sorted))}><FileSpreadsheet size={18} />CSV für Excel</button>
+        </div>
       </div>
+      {printing && createPortal(<ParentsSheet course={course} rows={[...rows].sort((a, b) => L.compareNames(a.pupil.name, b.pupil.name))} state={state} half={half} withKA={withKA} />, document.body)}
       {setHalf && <HalfSwitch course={course} half={half} setHalf={setHalf} />}
       <section className={`${card} p-4 sm:p-5`}>
         <h2 className="font-display text-lg font-semibold mb-2">So entsteht die Gesamtnote</h2>
@@ -651,6 +730,7 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
               {withKA && <th className="px-3 py-3 font-semibold text-right">Schriftl.<Help label="Was heißt Schriftl.?">Schnitt der Klassenarbeiten, gewichtet mit dem Faktor der Arbeit.</Help></th>}
               <th className="px-3 py-3 font-semibold text-right">Gesamt<Help label="Was heißt Gesamt?">Schriftlich und SoMi zusammen, im Verhältnis, das du oben einstellst. Fehlt ein Teil, zählt der andere allein.</Help></th>
               <th className="px-3 py-3 font-semibold text-center">Zeugnis<Help label="Was heißt Zeugnis?">Vorschlag für die Zeugnisnote mit Tendenz, aus dem Gesamtschnitt gerundet (2,6 → 3+, 3,4 → 3-). Festgelegt wird sie unter „Kurs verwalten“ beim Halbjahreszeugnis oder Schuljahresabschluss.</Help></th>
+              <th className="px-3 py-3 font-semibold text-center">Gefehlt<Help label="Was heißt Gefehlt?">So oft war der Schüler in bewerteten Stunden nicht da. Orange: mindestens 3-mal und in jeder fünften Stunde oder öfter.</Help></th>
               <th className="px-3 py-3 font-semibold text-center">Tendenz<Help label="Was heißt Tendenz?">Vergleicht die erste mit der zweiten Hälfte der Stundenbewertungen. Pfeil nach oben heißt: wird besser.</Help></th>
               <th className="px-3 py-3 font-semibold">Beobachtungen</th>
             </tr>
@@ -663,12 +743,13 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
                     <span className="font-semibold text-slate-800 whitespace-nowrap">{pupil.name}</span>
                     {r.risk && <span className="rounded-full bg-orange-100 text-orange-800 border border-orange-200 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">Gefährdet</span>}
                   </div>
-                  <div className="text-[11px] text-slate-400 tabular-nums">{r.lessonCount} Std. Ø {L.fmtNum(r.lessonAvg)} · LZK Ø {L.fmtNum(r.lzkAvg)}{r.missing ? ` · ${r.missing}× gefehlt` : ''}</div>
+                  <div className="text-[11px] text-slate-400 tabular-nums">{r.lessonCount} Std. Ø {L.fmtNum(r.lessonAvg)} · LZK Ø {L.fmtNum(r.lzkAvg)}</div>
                 </td>
                 <td className={`px-3 py-2.5 text-right tabular-nums ${gradeTone(r.somi)}`}>{L.fmtNum(r.somi)}</td>
                 {withKA && <td className={`px-3 py-2.5 text-right tabular-nums ${gradeTone(r.kaAvg)}`}>{L.fmtNum(r.kaAvg)}</td>}
                 <td className={`px-3 py-2.5 text-right tabular-nums font-bold text-base ${gradeTone(r.total)}`}>{L.fmtNum(r.total)}</td>
                 <td className="px-3 py-2.5 text-center">{r.report != null ? <span className={`inline-flex h-9 min-w-[2.5rem] px-1.5 items-center justify-center rounded-xl border-2 font-display font-bold text-lg ${r.risk ? 'border-orange-300 bg-white text-orange-800' : 'border-slate-200 bg-white text-slate-800'}`}>{L.fmtGrade(r.report)}</span> : <span className="text-slate-300">–</span>}</td>
+                <td className={`px-3 py-2.5 text-center tabular-nums ${r.absent ? 'font-bold text-orange-700' : r.missing ? 'text-slate-700' : 'text-slate-300'}`}>{r.missing ? `${r.missing}×` : '–'}</td>
                 <td className="px-3 py-2.5 text-center"><TrendIcon trend={r.trend} /></td>
                 <td className="px-3 py-2.5">
                   <div className="flex flex-wrap gap-1 min-w-[160px]">
