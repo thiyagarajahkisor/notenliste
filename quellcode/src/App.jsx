@@ -466,12 +466,17 @@ function CourseCard(props) {
   );
 }
 
+const KIND_ORDER = { ka: 0, quartal: 1, zeugnis: 2 };
+
 function CardAlerts({ c, state, archived }) {
   if (archived || !state) return null;
   const { weak, absent } = L.courseAlerts(state, c);
   // Erinnerung an die Zeugnisse: Ende Januar Halbjahreszeugnis, im Juni/Juli Schuljahresende
   const now = new Date(); const m = now.getMonth() + 1;
-  const due = c.studentIds.length > 0 && ((m === 1 || (m === 2 && now.getDate() <= 15)) && !(c.finalized && c.finalized[1]) ? 'Halbjahreszeugnis steht an: im Kurs unter „Kurs verwalten“'
+  const fin = c.finalized || {}; const d = now.getDate();
+  const q = L.hasQuarters(c) && ((((m === 10 && d >= 20) || m === 11) && !fin.q1 && !fin[1]) || (((m === 3 && d >= 10) || m === 4) && fin[1] && !fin.q2));
+  const due = c.studentIds.length > 0 && (q ? 'Quartalskonferenz: Quartalsnoten im Kurs unter „Kurs verwalten“ speichern'
+    : (m === 1 || (m === 2 && d <= 15)) && !fin[1] ? 'Halbjahreszeugnis steht an: im Kurs unter „Kurs verwalten“'
     : (m === 6 || m === 7) ? 'Schuljahresende: im Kurs unter „Kurs verwalten“ das Schuljahr abschließen' : '');
   if (!weak.length && !absent.length && !due) return null;
   const names = (l) => (l.length <= 2 ? l.map((p) => p.name).join(' und ') : `${l.length} Schüler`);
@@ -655,7 +660,7 @@ function PupilSheet({ state, pupil, hist, live, activeCourses, allSubjects, tags
             <thead><tr className="bg-slate-100 text-left"><th className="p-1.5">Halbjahr</th><th className="p-1.5">Schuljahr</th><th className="p-1.5">Art</th><th className="p-1.5 text-right">Note</th></tr></thead>
             <tbody>
               {[...list].sort((a, b) => L.periodKey(a) - L.periodKey(b)).map((e) => (
-                <tr key={e.id} className="border-t border-slate-200"><td className="p-1.5">{L.periodLabel(e)}</td><td className="p-1.5">{e.schoolYear}</td><td className="p-1.5">{e.kind === 'zeugnis' ? 'Zeugnis' : e.title || 'Klassenarbeit'}</td><td className="p-1.5 text-right font-semibold">{L.fmtGrade(e.value)}</td></tr>
+                <tr key={e.id} className="border-t border-slate-200"><td className="p-1.5">{L.periodLabel(e)}</td><td className="p-1.5">{e.schoolYear}</td><td className="p-1.5">{e.kind === 'zeugnis' ? 'Zeugnis' : e.kind === 'quartal' ? 'Quartalsnote' : e.title || 'Klassenarbeit'}</td><td className="p-1.5 text-right font-semibold">{L.fmtGrade(e.value)}</td></tr>
               ))}
             </tbody>
           </table>
@@ -738,7 +743,7 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
       {printing && createPortal(<PupilSheet state={state} pupil={pupil} hist={hist} live={live} activeCourses={activeCourses} allSubjects={allSubjects} tagsById={tagsById} />, document.body)}
 
       {Object.entries(bySubject).map(([subject, list]) => {
-        const sorted = [...list].sort((a, b) => L.periodKey(a) - L.periodKey(b) || (a.kind === b.kind ? String(a.date || '').localeCompare(String(b.date || '')) : a.kind === 'ka' ? -1 : 1));
+        const sorted = [...list].sort((a, b) => L.periodKey(a) - L.periodKey(b) || (a.kind === b.kind ? String(a.date || '').localeCompare(String(b.date || '')) : (KIND_ORDER[a.kind] ?? 1) - (KIND_ORDER[b.kind] ?? 1)));
         return (
           <div key={subject} className="mt-5">
             <div className="flex items-center gap-2 mb-2"><span className="h-3 w-3 rounded-full" style={{ background: subjectColor(subject, allSubjects) }} /><span className="font-display font-semibold">{subject}</span></div>
@@ -750,7 +755,7 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
                     <tr key={e.id} className={`border-t border-slate-100 ${e.kind === 'zeugnis' ? 'bg-sky-50/50' : ''}`}>
                       <td className="py-1.5 pr-3 tabular-nums font-medium">{L.periodLabel(e)}</td>
                       <td className="py-1.5 pr-3 text-slate-500 tabular-nums">{e.schoolYear}</td>
-                      <td className="py-1.5 pr-3">{e.kind === 'zeugnis' ? <b>Zeugnis</b> : <span className="text-slate-700">{e.title || 'Klassenarbeit'}</span>}</td>
+                      <td className="py-1.5 pr-3">{e.kind === 'zeugnis' ? <b>Zeugnis</b> : e.kind === 'quartal' ? <span className="text-slate-700 italic">Quartalsnote</span> : <span className="text-slate-700">{e.title || 'Klassenarbeit'}</span>}</td>
                       <td className={`py-1.5 pr-3 text-right tabular-nums font-semibold ${gradeTone(e.value)}`}>{L.fmtGrade(e.value)}</td>
                       <td className="py-1 text-right whitespace-nowrap">
                         <button className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-slate-400 hover:bg-slate-100" onClick={() => setForm(e)} aria-label="Bearbeiten"><Pencil size={15} /></button>
@@ -787,7 +792,7 @@ function EntryForm({ initial, onSave, onCancel }) {
   };
   return (
     <form onSubmit={submit} className="mt-4 rounded-2xl bg-slate-50 p-3 space-y-3">
-      <Segmented value={f.kind} onChange={(k) => setF({ ...f, kind: k })} options={[['zeugnis', 'Zeugnisnote'], ['ka', 'Klassenarbeit']]} small />
+      <Segmented value={f.kind} onChange={(k) => setF({ ...f, kind: k })} options={[['zeugnis', 'Zeugnisnote'], ['quartal', 'Quartalsnote'], ['ka', 'Klassenarbeit']]} small />
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <div><label className={label} htmlFor="ef-subject">Fach</label><input id="ef-subject" className={input} value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} /></div>
         <div><label className={label} htmlFor="ef-grade">Jahrgang</label><select id="ef-grade" className={input} value={f.grade} onChange={(e) => setF({ ...f, grade: Number(e.target.value) })}>{[5, 6, 7, 8, 9, 10, 11, 12, 13].map((g) => <option key={g} value={g}>Klasse {g}</option>)}</select></div>

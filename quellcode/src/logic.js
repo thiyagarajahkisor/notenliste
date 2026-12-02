@@ -495,6 +495,25 @@ export function finalizeHalf(state, courseId, half, finals, withKA) {
   c.finalized = { ...(c.finalized || {}), [half]: true };
 }
 
+// Quartalsnoten (Klasse 9/10): Zwischenstand zur Quartalskonferenz in die Schülerakte, ohne das Halbjahr zu beenden
+export const hasQuarters = (course) => Number(course && course.grade) >= 9 && Number(course.grade) <= 10;
+export const quarterLabel = (half) => (Number(half) === 2 ? '3. Quartal' : '1. Quartal');
+export function saveQuarter(state, courseId, half, finals) {
+  const c = state.courses.find((x) => x.id === courseId);
+  if (!c) return;
+  c.studentIds.forEach((pid) => {
+    const list = (state.history[pid] = state.history[pid] || []);
+    const v = finals[pid];
+    const qid = `${pid}_${c.id}_q${half}`;
+    const i = list.findIndex((e) => e.id === qid);
+    if (v != null) {
+      const entry = { id: qid, kind: 'quartal', subject: c.subject, grade: c.grade, half, schoolYear: c.schoolYear, value: v, courseId: c.id, title: `Quartalsnote (${quarterLabel(half)})` };
+      if (i >= 0) list[i] = entry; else list.push(entry);
+    } else if (i >= 0) list.splice(i, 1);
+  });
+  c.finalized = { ...(c.finalized || {}), [`q${half}`]: true };
+}
+
 // Alle KA-Noten eines Kurses in die Schülerakten übernehmen (bestehende Einträge werden aktualisiert)
 export function copyKAToHistory(state, courseId) {
   const c = state.courses.find((x) => x.id === courseId);

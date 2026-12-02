@@ -871,9 +871,23 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
   const [pick, setPick] = useState('');
   const pickList = L.sortByName(state.pupils).filter((p) => !course.studentIds.includes(p.id) && p.name.toLowerCase().includes(pick.trim().toLowerCase()));
   const [finalize, setFinalize] = useState(null);
+  const [quarter, setQuarter] = useState(null);
   const [menu, setMenu] = useState(null);
   const others = state.courses.filter((c) => c.id !== course.id);
   const ro = course.archived;
+  const fin = course.finalized || {};
+  const quarters = L.hasQuarters(course);
+  const qStep = (h) => ({ key: `q${h}`, title: `Quartalsnote (${L.quarterLabel(h)})`, done: fin[`q${h}`],
+    text: h === 1 ? 'Nach den Herbstferien: Zwischenstand für die Quartalskonferenz speichern. Das Halbjahr läuft weiter.' : 'Vor den Osterferien: Zwischenstand für die Quartalskonferenz speichern. Das Halbjahr läuft weiter.',
+    button: <button className={btnGhost} disabled={ro || !pupils.length || (h === 2 && !fin[1])} onClick={() => setQuarter(h)}>{fin[`q${h}`] ? 'Ändern' : 'Noten speichern'}</button> });
+  const steps = [
+    ...(quarters ? [qStep(1)] : []),
+    { key: 'h1', title: 'Halbjahreszeugnis', done: fin[1], text: 'Im Januar: Zeugnisnoten prüfen und speichern. Danach zählen neue Noten fürs 2. Halbjahr.',
+      button: <button className={btnGhost} disabled={ro || !pupils.length} onClick={() => setFinalize(1)}>{fin[1] ? 'Ändern' : 'Noten speichern'}</button> },
+    ...(quarters ? [qStep(2)] : []),
+    { key: 'end', title: 'Schuljahresende', text: 'Im Sommer: Jahreszeugnis aus den Noten des 2. Halbjahrs speichern. Danach wandert der Kurs zu „Frühere Schuljahre“ und du kannst den Kurs fürs nächste Jahr anlegen.',
+      button: !ro && <button className={btnGhost} onClick={() => setMenu('archive')}><Archive size={18} />Schuljahr abschließen</button> },
+  ];
 
   return (
     <div className="space-y-5">
@@ -896,25 +910,19 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start [&>*]:min-w-0">
         <section className={`${card} p-4 sm:p-5`}>
           <h2 className="font-display text-lg font-semibold mb-1">Zeugnisse</h2>
-          <p className="text-sm text-slate-500 mb-4">Zwei Schritte pro Schuljahr. Die App schlägt die Noten vor, du kannst jede ändern. Alles landet in den Schülerakten.</p>
+          <p className="text-sm text-slate-500 mb-4">{quarters ? 'Vier Schritte pro Schuljahr.' : 'Zwei Schritte pro Schuljahr.'} Die App schlägt die Noten vor, du kannst jede ändern. Alles landet in den Schülerakten.</p>
           <ol className="space-y-2">
-            <li className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-100 px-3 py-3">
-              <span className="h-8 w-8 shrink-0 rounded-full bg-sky-50 text-sky-800 font-semibold flex items-center justify-center">1</span>
-              <div className="flex-1 min-w-[160px]">
-                <div className="font-semibold">Halbjahreszeugnis</div>
-                <div className="text-xs text-slate-500">Im Januar: Zeugnisnoten prüfen und speichern. Danach zählen neue Noten fürs 2. Halbjahr.</div>
-              </div>
-              {course.finalized && course.finalized[1] && <span className="rounded-full bg-emerald-50 text-emerald-800 px-2 py-0.5 text-xs font-semibold"><Check size={12} className="inline -mt-0.5" /> gespeichert</span>}
-              <button className={btnGhost} disabled={ro || !pupils.length} onClick={() => setFinalize(1)}>{course.finalized && course.finalized[1] ? 'Ändern' : 'Noten speichern'}</button>
-            </li>
-            <li className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-100 px-3 py-3">
-              <span className="h-8 w-8 shrink-0 rounded-full bg-sky-50 text-sky-800 font-semibold flex items-center justify-center">2</span>
-              <div className="flex-1 min-w-[160px]">
-                <div className="font-semibold">Schuljahresende</div>
-                <div className="text-xs text-slate-500">Im Sommer: Jahreszeugnis aus den Noten des 2. Halbjahrs speichern. Danach wandert der Kurs zu „Frühere Schuljahre“ und du kannst den Kurs fürs nächste Jahr anlegen.</div>
-              </div>
-              {!ro && <button className={btnGhost} onClick={() => setMenu('archive')}><Archive size={18} />Schuljahr abschließen</button>}
-            </li>
+            {steps.map((st, i) => (
+              <li key={st.key} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-100 px-3 py-3">
+                <span className="h-8 w-8 shrink-0 rounded-full bg-sky-50 text-sky-800 font-semibold flex items-center justify-center">{i + 1}</span>
+                <div className="flex-1 min-w-[160px]">
+                  <div className="font-semibold">{st.title}</div>
+                  <div className="text-xs text-slate-500">{st.text}</div>
+                </div>
+                {st.done && <span className="rounded-full bg-emerald-50 text-emerald-800 px-2 py-0.5 text-xs font-semibold"><Check size={12} className="inline -mt-0.5" /> gespeichert</span>}
+                {st.button}
+              </li>
+            ))}
           </ol>
         </section>
 
@@ -983,6 +991,12 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
           applyFinalize(update, notify, course, finalize, finals, withKA, archiveAfter);
           setFinalize(null);
           if (archiveAfter) goHome();
+        }} />}
+      {quarter && <FinalizeModal half={quarter} quarter course={course} pupils={pupils} tagsById={tagsById} state={state} onClose={() => setQuarter(null)}
+        onConfirm={(finals) => {
+          update((s) => L.saveQuarter(s, course.id, quarter, finals));
+          notify(`Quartalsnoten (${L.quarterLabel(quarter)}) in den Schülerakten gespeichert`);
+          setQuarter(null);
         }} />}
       {menu && <CourseMenu state={state} update={update} notify={notify} course={course} tagsById={tagsById} start={menu} onClose={() => setMenu(null)} onDone={goHome} />}
     </div>
@@ -1113,13 +1127,13 @@ export function CourseMenu({ state, update, notify, course, tagsById, start = 'm
   );
 }
 
-function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfirm, archiveMode }) {
+function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfirm, archiveMode, quarter }) {
   // Jahreszeugnis ohne gespeichertes Halbjahreszeugnis: alle Noten des Kurses zählen
   const calcHalf = half === 2 && !(course.finalized && course.finalized[1]) ? null : half;
   const [finals, setFinals] = useState(() => {
     const o = {};
     pupils.forEach((p) => {
-      const prev = (state.history[p.id] || []).find((e) => e.id === `${p.id}_${course.id}_z${half}`);
+      const prev = (state.history[p.id] || []).find((e) => e.id === `${p.id}_${course.id}_${quarter ? 'q' : 'z'}${half}`);
       o[p.id] = prev ? prev.value : L.tendencyReport(L.computeStudent(p.id, course, tagsById, calcHalf).total);
     });
     return o;
@@ -1127,7 +1141,7 @@ function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfi
   const [withKA, setWithKA] = useState(true);
   const [archiveAfter, setArchiveAfter] = useState(false);
   return (
-    <Modal open onClose={onClose} title={archiveMode ? `Schuljahr abschließen: ${course.name} ${course.subject}` : `Halbjahreszeugnis: ${course.name} ${course.subject}`}
+    <Modal open onClose={onClose} title={archiveMode ? `Schuljahr abschließen: ${course.name} ${course.subject}` : quarter ? `Quartalsnote (${L.quarterLabel(half)}): ${course.name} ${course.subject}` : `Halbjahreszeugnis: ${course.name} ${course.subject}`}
       footer={<div className="flex flex-wrap items-center gap-3 justify-end">
         <button className={btnGhost} onClick={onClose}>Abbrechen</button>
         <button className={btnPrimary} onClick={() => onConfirm(finals, archiveMode || withKA, archiveMode || archiveAfter)}>{archiveMode ? <><Archive size={18} />Speichern &amp; abschließen</> : <><Check size={18} />In Schülerakten speichern</>}</button>
@@ -1138,9 +1152,10 @@ function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfi
           <p><b>Schritt 2:</b> Tippe auf „Speichern &amp; abschließen“. Zeugnisnoten und Klassenarbeiten kommen in die Schülerakten, der Kurs wandert zu „Frühere Schuljahre“.</p>
           {course.draft && <p className="text-amber-700">Die offene Stunde wird dabei verworfen.</p>}
         </div>
-      ) : <p className="text-sm text-slate-600 mb-3">Rechts steht die Zeugnisnote, die gespeichert wird. Die App schlägt den Schnitt aus dem 1. Halbjahr mit Tendenz vor. Du kannst jede Note ändern, z. B. 2, 2+ oder 3-. Feld leer = keine Zeugnisnote. Die Klassenarbeitsnoten kommen automatisch mit in die Schülerakten. Alles, was du danach einträgst, zählt fürs 2. Halbjahr.</p>}
+      ) : quarter ? <p className="text-sm text-slate-600 mb-3">Rechts steht die Quartalsnote, die in der Schülerakte gespeichert wird. Die App schlägt den bisherigen Schnitt im {half}. Halbjahr mit Tendenz vor. Du kannst jede Note ändern, z. B. 2, 2+ oder 3-. Das Halbjahr läuft danach ganz normal weiter.</p>
+      : <p className="text-sm text-slate-600 mb-3">Rechts steht die Zeugnisnote, die gespeichert wird. Die App schlägt den Schnitt aus dem 1. Halbjahr mit Tendenz vor. Du kannst jede Note ändern, z. B. 2, 2+ oder 3-. Feld leer = keine Zeugnisnote. Die Klassenarbeitsnoten kommen automatisch mit in die Schülerakten. Alles, was du danach einträgst, zählt fürs 2. Halbjahr.</p>}
       <div className="flex items-center gap-3 pb-1 border-b border-slate-200 text-xs font-semibold text-slate-500">
-        <span className="flex-1">Schüler</span><span className="w-28 text-right">Berechneter Schnitt</span><span className="w-20 text-center">Zeugnisnote</span>
+        <span className="flex-1">Schüler</span><span className="w-28 text-right">Berechneter Schnitt</span><span className="w-20 text-center">{quarter ? 'Quartalsnote' : 'Zeugnisnote'}</span>
       </div>
       <ul className="divide-y divide-slate-100">
         {pupils.map((p) => {
