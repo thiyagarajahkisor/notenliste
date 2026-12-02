@@ -73,10 +73,10 @@ function SeatPlan({ course, pupils, entryOf, onOpen, upd }) {
         </div>
       )}
       <div className="overflow-x-auto pb-1">
-        <div className="mx-auto mb-2 w-1/2 min-w-[160px] rounded-lg bg-slate-700 text-white text-xs text-center py-1">Tafel</div>
         <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${seating.cols}, minmax(84px, 1fr))` }}>
           {Array.from({ length: seating.rows * seating.cols }, (_, i) => {
-            const key = `${Math.floor(i / seating.cols)}-${i % seating.cols}`;
+            // Sicht der Lehrkraft: Tafel unten, vorderste Reihe (0) direkt über der Tafel
+            const key = `${seating.rows - 1 - Math.floor(i / seating.cols)}-${i % seating.cols}`;
             const pid = byPos[key];
             const p = pid && byId[pid];
             if (!p) return <button key={key} onClick={() => tapSeat(key)} disabled={!edit} aria-label="Freier Platz" className={`min-h-[76px] rounded-xl border-2 border-dashed ${edit && sel ? 'border-sky-300 bg-sky-50/50' : 'border-slate-200'}`} />;
@@ -89,6 +89,7 @@ function SeatPlan({ course, pupils, entryOf, onOpen, upd }) {
             );
           })}
         </div>
+        <div className="mx-auto mt-2 w-1/2 min-w-[160px] rounded-lg bg-slate-700 text-white text-xs text-center py-1">Tafel</div>
       </div>
     </div>
   );
