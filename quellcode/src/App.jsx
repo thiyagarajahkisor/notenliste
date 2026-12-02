@@ -634,8 +634,8 @@ function PupilSheet({ state, pupil, hist, live, activeCourses, allSubjects, tags
                 <tr className="border-b border-slate-200"><td className="p-1.5 w-1/2">Bewertete Stunden / gefehlt</td><td className="p-1.5">{r.lessonCount} / {r.missing}</td></tr>
                 <tr className="border-b border-slate-200"><td className="p-1.5">Sonstige Mitarbeit (SoMi)</td><td className="p-1.5">{L.fmtNum(r.somi)}</td></tr>
                 <tr className="border-b border-slate-200"><td className="p-1.5">Klassenarbeiten</td><td className="p-1.5">{L.fmtNum(r.kaAvg)}</td></tr>
-                <tr className="border-b border-slate-200"><td className="p-1.5 font-semibold">Gesamtschnitt</td><td className="p-1.5 font-semibold">{L.fmtNum(r.total)}{r.report ? ` (Zeugnis-Vorschlag ${r.report})` : ''}</td></tr>
-                <tr className="border-b border-slate-200"><td className="p-1.5">Tendenz</td><td className="p-1.5">{r.trend ? trendTxt[r.trend] : '–'}{r.kipp ? ' · zwischen zwei Noten' : ''}{r.risk ? ' · gefährdet' : ''}</td></tr>
+                <tr className="border-b border-slate-200"><td className="p-1.5 font-semibold">Gesamtschnitt</td><td className="p-1.5 font-semibold">{L.fmtNum(r.total)}{r.report ? ` (Zeugnis-Vorschlag ${L.fmtGrade(r.report)})` : ''}</td></tr>
+                <tr className="border-b border-slate-200"><td className="p-1.5">Tendenz</td><td className="p-1.5">{r.trend ? trendTxt[r.trend] : '–'}{r.risk ? ' · gefährdet' : ''}</td></tr>
                 <tr><td className="p-1.5 align-top">Beobachtungen</td><td className="p-1.5">{r.tagList.length ? r.tagList.map((t) => `${t.tag.label} (${t.n}×)`).join(', ') : '–'}</td></tr>
               </tbody>
             </table>
@@ -721,7 +721,7 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
             return (
               <button key={c.id} onClick={() => openCourse(c.id)} className="rounded-xl bg-slate-50 hover:bg-sky-50 px-3 py-2 text-left">
                 <div className="text-[11px] uppercase tracking-wider text-slate-500">{c.name} {c.subject} · aktuell</div>
-                <div className={`font-display text-lg font-semibold tabular-nums ${gradeTone(r.total)}`}>{L.fmtNum(r.total)} <span className="text-sm text-slate-500 font-normal">→ {r.report ?? '–'}</span></div>
+                <div className={`font-display text-lg font-semibold tabular-nums ${gradeTone(r.total)}`}>{L.fmtNum(r.total)} <span className="text-sm text-slate-500 font-normal">→ {r.report == null ? '–' : L.fmtGrade(r.report)}</span></div>
               </button>
             );
           })}

@@ -459,7 +459,7 @@ export function computeStudent(pid, course, tagsById, half = courseHalf(course))
   }
   const tagList = Object.entries(tagCount).map(([id, n]) => ({ tag: tagsById[id], n }))
     .sort((a, b) => b.n - a.n || a.tag.label.localeCompare(b.tag.label, 'de'));
-  return { lessonAvg, lessonCount: lessonVals.length, missing, lzkAvg, kaAvg, somi, total, report: roundReport(total), kipp: isKipp(total), risk: isAtRisk(total), trend, tagList };
+  return { lessonAvg, lessonCount: lessonVals.length, missing, lzkAvg, kaAvg, somi, total, report: tendencyReport(total), risk: isAtRisk(total), trend, tagList };
 }
 
 // Sortierung nach Nachname: „Nachname, Vorname“ → Teil vor dem Komma, sonst letztes Wort
@@ -609,10 +609,10 @@ const periodIndex = (e) => (Number(e.grade) || 0) * 2 + ((Number(e.half) || 1) -
 
 export function buildCSV(rows) {
   const trendTxt = { up: 'steigend', flat: 'konstant', down: 'fallend' };
-  const head = ['Schüler', 'Bewertete Stunden', 'Fehlstunden', 'Stundenschnitt', 'LZK-Schnitt', 'SoMi', 'Schriftlich (KA)', 'Gesamt', 'Zeugnis-Vorschlag', 'Zwischen zwei Noten', 'Gefährdet', 'Tendenz', 'Beobachtungen'];
+  const head = ['Schüler', 'Bewertete Stunden', 'Fehlstunden', 'Stundenschnitt', 'LZK-Schnitt', 'SoMi', 'Schriftlich (KA)', 'Gesamt', 'Zeugnis-Vorschlag', 'Gefährdet', 'Tendenz', 'Beobachtungen'];
   return csv([head, ...rows.map(({ pupil, r }) => [
     pupil.name, r.lessonCount, r.missing, fmtNum(r.lessonAvg), fmtNum(r.lzkAvg), fmtNum(r.somi), fmtNum(r.kaAvg), fmtNum(r.total),
-    r.report ?? '', r.kipp ? 'ja' : '', r.risk ? 'ja' : '', r.trend ? trendTxt[r.trend] : '', r.tagList.map((t) => `${t.n}x ${t.tag.label}`).join(', '),
+    r.report == null ? '' : fmtGrade(r.report), r.risk ? 'ja' : '', r.trend ? trendTxt[r.trend] : '', r.tagList.map((t) => `${t.n}x ${t.tag.label}`).join(', '),
   ])]);
 }
 export function csv(lines) {

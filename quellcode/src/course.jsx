@@ -595,11 +595,10 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
   const withKA = L.hasKA(course);
   const shares = (() => { const ka = withKA ? settings.kaShare : 0; const lzk = Math.round(((100 - ka) * settings.lzkShare) / 100); return { ka, lzk, st: 100 - ka - lzk }; })();
   const sorted = [...rows].sort((a, b) => (sort === 'name' ? L.compareNames(a.pupil.name, b.pupil.name) : (a.r.total ?? 99) - (b.r.total ?? 99)));
-  const kippCount = rows.filter((x) => x.r.kipp).length;
   const riskCount = rows.filter((x) => x.r.risk).length;
   const withTotal = rows.filter((x) => x.r.total != null);
   const classAvg = withTotal.length ? withTotal.reduce((a, x) => a + x.r.total, 0) / withTotal.length : null;
-  const dist = [1, 2, 3, 4, 5, 6].map((g) => rows.filter((x) => x.r.report === g).length);
+  const dist = [1, 2, 3, 4, 5, 6].map((g) => rows.filter((x) => x.r.report != null && Math.round(x.r.report) === g).length);
   const maxDist = Math.max(1, ...dist);
   const csvName = `Notenschluss_${course.name}_${course.subject || 'Fach'}_${L.todayISO()}.csv`.replace(/[\s/]+/g, '_');
 
@@ -625,13 +624,12 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
           {withKA && <ShareSlider id="ka-share" title="1. Klassenarbeiten oder Mitarbeit?" help="Teilt die Gesamtnote auf: Klassenarbeiten auf der einen Seite, Sonstige Mitarbeit (LZK und Stunden) auf der anderen. Zusammen immer 100 %." left="Klassenarbeiten" right="Sonst. Mitarbeit" value={settings.kaShare} disabled={readOnly} onChange={(v) => setS('kaShare', v)} />}
           <ShareSlider id="lzk-share" title={withKA ? '2. Innerhalb der Mitarbeit' : 'Innerhalb der Mitarbeit'} help="Teilt nur die Sonstige Mitarbeit auf: Lernzielkontrollen auf der einen Seite, deine Stundenbewertungen auf der anderen. Zusammen immer 100 % der Mitarbeit." left={withKA ? 'LZK' : 'Tests'} right="Stunden" value={settings.lzkShare} disabled={readOnly} onChange={(v) => setS('lzkShare', v)} />
         </div>
-        <p className="mt-3 text-xs text-slate-500 leading-relaxed">Fehlt ein Teil (zum Beispiel noch keine LZK), zählen die anderen entsprechend mehr. Zeugnis-Vorschlag: bis x,49 abrunden, ab x,50 aufrunden. Laut Lehrplan zählt am Ende die Gesamtentwicklung, nicht nur der Rechenwert.</p>
+        <p className="mt-3 text-xs text-slate-500 leading-relaxed">Fehlt ein Teil (zum Beispiel noch keine LZK), zählen die anderen entsprechend mehr. Zeugnis-Vorschlag mit Tendenz: zum Beispiel 2,6 → 3+, 3,0 → 3, 3,4 → 3-. Laut Lehrplan zählt am Ende die Gesamtentwicklung, nicht nur der Rechenwert.</p>
       </section>
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div className={`${card} p-4 col-span-2 sm:col-span-1`}><div className={label}>Kursschnitt</div><div className={`font-display text-3xl font-semibold tabular-nums ${gradeTone(classAvg)}`}>{L.fmtNum(classAvg)}</div></div>
-        <div className={`${card} p-4`}><div className={label}>Zwischen zwei Noten<Help label="Was heißt zwischen zwei Noten?">Der Gesamtschnitt liegt zwischen x,40 und x,60, also genau an der Grenze zwischen zwei Noten. Hier entscheidest du mit Blick auf die Tendenz.</Help></div><div className="font-display text-3xl font-semibold tabular-nums text-amber-700">{kippCount}</div></div>
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className={`${card} p-4`}><div className={label}>Kursschnitt</div><div className={`font-display text-3xl font-semibold tabular-nums ${gradeTone(classAvg)}`}>{L.fmtNum(classAvg)}</div></div>
         <div className={`${card} p-4`}><div className={label}>Gefährdet<Help label="Was heißt gefährdet?">Der Gesamtschnitt entspricht 4- oder schlechter (ab 4,17).</Help></div><div className="font-display text-3xl font-semibold tabular-nums text-rose-700">{riskCount}</div></div>
-        <div className={`${card} p-4 col-span-2 sm:col-span-3 lg:col-span-2`}>
+        <div className={`${card} p-4 col-span-2`}>
           <div className={label}>Verteilung Zeugnis-Vorschlag</div>
           <div className="flex items-end gap-2 h-[52px]">
             {dist.map((n, i) => (
@@ -651,26 +649,25 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
               <th className="px-3 py-3 font-semibold text-right">SoMi<Help label="Was heißt SoMi?">Sonstige Mitarbeit: aus deinen Stundenbewertungen (++ bis --) und den Lernzielkontrollen. Wie stark die LZK zählen, stellst du oben ein.</Help></th>
               {withKA && <th className="px-3 py-3 font-semibold text-right">Schriftl.<Help label="Was heißt Schriftl.?">Schnitt der Klassenarbeiten, gewichtet mit dem Faktor der Arbeit.</Help></th>}
               <th className="px-3 py-3 font-semibold text-right">Gesamt<Help label="Was heißt Gesamt?">Schriftlich und SoMi zusammen, im Verhältnis, das du oben einstellst. Fehlt ein Teil, zählt der andere allein.</Help></th>
-              <th className="px-3 py-3 font-semibold text-center">Zeugnis<Help label="Was heißt Zeugnis?">Vorschlag für die Zeugnisnote: der Gesamtschnitt, ab x,50 aufgerundet. Festgelegt wird sie unter „Kurs verwalten“ beim Halbjahreszeugnis oder Schuljahresabschluss.</Help></th>
+              <th className="px-3 py-3 font-semibold text-center">Zeugnis<Help label="Was heißt Zeugnis?">Vorschlag für die Zeugnisnote mit Tendenz, aus dem Gesamtschnitt gerundet (2,6 → 3+, 3,4 → 3-). Festgelegt wird sie unter „Kurs verwalten“ beim Halbjahreszeugnis oder Schuljahresabschluss.</Help></th>
               <th className="px-3 py-3 font-semibold text-center">Tendenz<Help label="Was heißt Tendenz?">Vergleicht die erste mit der zweiten Hälfte der Stundenbewertungen. Pfeil nach oben heißt: wird besser.</Help></th>
               <th className="px-3 py-3 font-semibold">Beobachtungen</th>
             </tr>
           </thead>
           <tbody>
             {sorted.map(({ pupil, r }) => (
-              <tr key={pupil.id} onClick={() => setDetail(pupil.id)} className={`cursor-pointer border-b border-slate-50 last:border-0 hover:bg-sky-50/60 ${r.risk ? 'bg-rose-50/60' : r.kipp ? 'bg-amber-50/70' : ''}`}>
+              <tr key={pupil.id} onClick={() => setDetail(pupil.id)} className={`cursor-pointer border-b border-slate-50 last:border-0 hover:bg-sky-50/60 ${r.risk ? 'bg-rose-50/60' : ''}`}>
                 <td className="px-4 py-2.5">
                   <div className="flex items-center gap-2 min-h-[32px]">
                     <span className="font-semibold text-slate-800 whitespace-nowrap">{pupil.name}</span>
                     {r.risk && <span className="rounded-full bg-rose-100 text-rose-800 border border-rose-200 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">Gefährdet</span>}
-                    {r.kipp && <span className="rounded-full bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">Zwischen zwei Noten</span>}
                   </div>
                   <div className="text-[11px] text-slate-400 tabular-nums">{r.lessonCount} Std. Ø {L.fmtNum(r.lessonAvg)} · LZK Ø {L.fmtNum(r.lzkAvg)}{r.missing ? ` · ${r.missing}× gefehlt` : ''}</div>
                 </td>
                 <td className={`px-3 py-2.5 text-right tabular-nums ${gradeTone(r.somi)}`}>{L.fmtNum(r.somi)}</td>
                 {withKA && <td className={`px-3 py-2.5 text-right tabular-nums ${gradeTone(r.kaAvg)}`}>{L.fmtNum(r.kaAvg)}</td>}
                 <td className={`px-3 py-2.5 text-right tabular-nums font-bold text-base ${gradeTone(r.total)}`}>{L.fmtNum(r.total)}</td>
-                <td className="px-3 py-2.5 text-center">{r.report != null ? <span className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 font-display font-bold text-lg ${r.risk ? 'border-rose-300 bg-white text-rose-800' : r.kipp ? 'border-amber-300 bg-white text-amber-800' : 'border-slate-200 bg-white text-slate-800'}`}>{r.report}</span> : <span className="text-slate-300">–</span>}</td>
+                <td className="px-3 py-2.5 text-center">{r.report != null ? <span className={`inline-flex h-9 min-w-[2.5rem] px-1.5 items-center justify-center rounded-xl border-2 font-display font-bold text-lg ${r.risk ? 'border-rose-300 bg-white text-rose-800' : 'border-slate-200 bg-white text-slate-800'}`}>{L.fmtGrade(r.report)}</span> : <span className="text-slate-300">–</span>}</td>
                 <td className="px-3 py-2.5 text-center"><TrendIcon trend={r.trend} /></td>
                 <td className="px-3 py-2.5">
                   <div className="flex flex-wrap gap-1 min-w-[160px]">
@@ -688,7 +685,7 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
         <span className="inline-flex items-center gap-1"><TrendingUp size={14} className="text-emerald-700" />steigend</span>
         <span className="inline-flex items-center gap-1"><ArrowRight size={14} className="text-slate-400" />konstant</span>
         <span className="inline-flex items-center gap-1"><TrendingDown size={14} className="text-rose-600" />fallend</span>
-        <span>Tendenz: erste gegen zweite Hälfte der Stundenbewertungen. Zwischen zwei Noten: Gesamtschnitt bei x,40 bis x,60. Gefährdet: 4- oder schlechter.</span>
+        <span>Tendenz: erste gegen zweite Hälfte der Stundenbewertungen. Gefährdet: 4- oder schlechter.</span>
       </p>
       {detail && <StudentDetail pid={detail} onClose={() => setDetail(null)} rows={rows} course={course} tagsById={tagsById} openPupil={openPupil} half={half} />}
     </div>
@@ -711,10 +708,9 @@ function StudentDetail({ pid, onClose, rows, course, tagsById, openPupil, half }
         {stats.map(([k, v]) => (
           <div key={k} className="rounded-xl bg-slate-50 px-3 py-2"><div className="text-[11px] uppercase tracking-wider text-slate-500">{k}</div><div className={`font-display text-xl font-semibold tabular-nums ${gradeTone(v)}`}>{L.fmtNum(v)}</div></div>
         ))}
-        <div className={`rounded-xl px-3 py-2 ${r.risk ? 'bg-rose-50' : r.kipp ? 'bg-amber-50' : 'bg-sky-50'}`}><div className="text-[11px] uppercase tracking-wider text-slate-500">Zeugnis</div><div className="font-display text-xl font-semibold text-slate-900 flex items-center gap-2">{r.report ?? '–'}<TrendIcon trend={r.trend} /></div></div>
+        <div className={`rounded-xl px-3 py-2 ${r.risk ? 'bg-rose-50' : 'bg-sky-50'}`}><div className="text-[11px] uppercase tracking-wider text-slate-500">Zeugnis</div><div className="font-display text-xl font-semibold text-slate-900 flex items-center gap-2">{r.report == null ? '–' : L.fmtGrade(r.report)}<TrendIcon trend={r.trend} /></div></div>
       </div>
       {r.risk && <p className="mt-2 text-sm text-rose-800 flex items-center gap-1.5"><AlertTriangle size={16} />Gefährdet: Der Schnitt entspricht 4- oder schlechter.</p>}
-      {r.kipp && <p className="mt-2 text-sm text-amber-800 flex items-center gap-1.5"><AlertTriangle size={16} />Zwischen zwei Noten: Der Schnitt liegt genau an der Grenze. Hier lohnt der Blick auf die Tendenz.</p>}
       {r.tagList.length > 0 && <div className="mt-4"><div className={label}>Beobachtungen</div><div className="flex flex-wrap gap-1.5">{r.tagList.map((t) => <TagPill key={t.tag.id} tag={t.tag} n={t.n} />)}</div></div>}
       <div className="mt-5">
         <div className={label}>Alle Stunden und Noten</div>
