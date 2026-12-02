@@ -592,24 +592,40 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly, 
 function ParentsSheet({ course, rows, state, half, withKA }) {
   const quarters = L.hasQuarters(course);
   const qOf = (pid) => (state.history[pid] || []).find((e) => e.id === `${pid}_${course.id}_q${half}`);
+  const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  const halfExams = L.inHalf(course.exams, half);
+  const exams = [...halfExams.filter((x) => x.type === 'KA').sort(byDate), ...halfExams.filter((x) => x.type !== 'KA').sort(byDate)];
+  const ka = exams.filter((x) => x.type === 'KA');
+  const lzk = exams.filter((x) => x.type !== 'KA');
+  const cell = 'p-1 text-center border-l border-slate-200';
   return (
-    <div className="print-sheet">
+    <div className="print-sheet landscape">
       <div className="flex items-center gap-3 border-b border-slate-300 pb-2 mb-3">
         <img src="icons/logo.png" alt="" style={{ width: 40, height: 40 }} />
         <div className="flex-1"><div className="text-lg font-semibold">Elternsprechtag: {course.name} {course.subject}</div><div className="text-xs text-slate-600">{course.grade ? `Klasse ${course.grade} · ` : ''}{course.schoolYear} · {half}. Halbjahr · Stand {L.fmtDate(L.todayISO())}</div></div>
       </div>
-      <table className="w-full border-collapse" style={{ fontSize: '9pt' }}>
+      <table className="w-full border-collapse" style={{ fontSize: '8.5pt' }}>
         <thead>
-          <tr className="text-left border-b-2 border-slate-400">
+          {exams.length > 0 && (
+            <tr className="text-[7.5pt] uppercase tracking-wider text-slate-500">
+              <th />{quarters && <th />}
+              {withKA && <th colSpan={ka.length + 1} className="p-1 text-center border-l border-slate-300">Klassenarbeiten</th>}
+              {lzk.length > 0 && <th colSpan={lzk.length} className="p-1 text-center border-l border-slate-300">{withKA ? 'Lernzielkontrollen' : 'Tests'}</th>}
+              <th colSpan={6} />
+            </tr>
+          )}
+          <tr className="text-left border-b-2 border-slate-400 align-bottom">
             <th className="p-1">Schüler</th>
             {quarters && <th className="p-1 text-center">Quartal</th>}
-            {withKA && <th className="p-1 text-center">Schriftl.</th>}
-            <th className="p-1 text-center">SoMi</th>
+            {ka.map((x) => <th key={x.id} className={`${cell} font-semibold`} style={{ maxWidth: '18mm' }}>{x.title || 'KA'}<div className="font-normal text-[7pt] text-slate-500">{L.fmtDateShort(x.date)}</div></th>)}
+            {withKA && <th className={`${cell} bg-slate-100`}>Ø</th>}
+            {lzk.map((x) => <th key={x.id} className={`${cell} font-semibold`} style={{ maxWidth: '18mm' }}>{x.title || 'LZK'}<div className="font-normal text-[7pt] text-slate-500">{L.fmtDateShort(x.date)}</div></th>)}
+            <th className="p-1 text-center border-l border-slate-300">SoMi</th>
             <th className="p-1 text-center">Schnitt</th>
             <th className="p-1 text-center">Note jetzt</th>
             <th className="p-1 text-center">Gefehlt</th>
             <th className="p-1">Beobachtungen</th>
-            <th className="p-1" style={{ width: '28%' }}>Notizen</th>
+            <th className="p-1" style={{ width: '22%' }}>Notizen</th>
           </tr>
         </thead>
         <tbody>
@@ -619,8 +635,10 @@ function ParentsSheet({ course, rows, state, half, withKA }) {
               <tr key={pupil.id} className="border-b border-slate-300 no-break align-top">
                 <td className="p-1 font-semibold whitespace-nowrap">{pupil.name}{r.risk ? ' (gefährdet)' : ''}</td>
                 {quarters && <td className="p-1 text-center">{q ? L.fmtGrade(q.value) : '–'}</td>}
-                {withKA && <td className="p-1 text-center">{L.fmtNum(r.kaAvg)}</td>}
-                <td className="p-1 text-center">{L.fmtNum(r.somi)}</td>
+                {ka.map((x) => <td key={x.id} className={cell}>{x.grades[pupil.id] == null ? '–' : L.fmtGrade(x.grades[pupil.id])}</td>)}
+                {withKA && <td className={`${cell} bg-slate-100`}>{L.fmtNum(r.kaAvg)}</td>}
+                {lzk.map((x) => <td key={x.id} className={cell}>{x.grades[pupil.id] == null ? '–' : L.fmtGrade(x.grades[pupil.id])}</td>)}
+                <td className="p-1 text-center border-l border-slate-300">{L.fmtNum(r.somi)}</td>
                 <td className="p-1 text-center">{L.fmtNum(r.total)}</td>
                 <td className="p-1 text-center font-semibold">{r.report == null ? '–' : L.fmtGrade(r.report)}</td>
                 <td className="p-1 text-center">{r.missing ? `${r.missing}×` : '–'}</td>

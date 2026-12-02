@@ -29,4 +29,7 @@ input[type="date"] { -webkit-appearance: none; appearance: none; }
   .print-sheet .no-break { break-inside: avoid; }
   /* Rand 0: Browser drucken dann keine Kopf-/Fußzeile (URL, Datum) */
   @page { size: A4; margin: 0; }
+  /* Elternsprechtag-Liste im Querformat (viele Spalten) */
+  @page quer { size: A4 landscape; margin: 0; }
+  .print-sheet.landscape { page: quer; padding: 10mm 12mm; }
 }
