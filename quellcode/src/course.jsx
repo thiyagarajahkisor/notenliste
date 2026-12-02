@@ -878,7 +878,7 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
   const fin = course.finalized || {};
   const quarters = L.hasQuarters(course);
   const qStep = (h) => ({ key: `q${h}`, title: `Quartalsnote (${L.quarterLabel(h)})`, done: fin[`q${h}`],
-    text: h === 1 ? 'Nach den Herbstferien: Zwischenstand für die Quartalskonferenz speichern. Das Halbjahr läuft weiter.' : 'Vor den Osterferien: Zwischenstand für die Quartalskonferenz speichern. Das Halbjahr läuft weiter.',
+    text: h === 1 ? 'Nach den Herbstferien: Rückmeldung für Quartalskonferenz und Elternsprechtag speichern. Zählt nicht fürs Zeugnis.' : 'Vor den Osterferien: Rückmeldung für Quartalskonferenz und Elternsprechtag speichern. Zählt nicht fürs Zeugnis.',
     button: <button className={btnGhost} disabled={ro || !pupils.length || (h === 2 && !fin[1])} onClick={() => setQuarter(h)}>{fin[`q${h}`] ? 'Ändern' : 'Noten speichern'}</button> });
   const steps = [
     ...(quarters ? [qStep(1)] : []),
