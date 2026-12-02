@@ -598,6 +598,7 @@ function ParentsSheet({ course, rows, state, half, withKA }) {
   const ka = exams.filter((x) => x.type === 'KA');
   const lzk = exams.filter((x) => x.type !== 'KA');
   const cell = 'p-1 text-center border-l border-slate-200';
+  const tg = (v) => (v == null ? '–' : L.fmtGrade(L.tendencyReport(v)));
   return (
     <div className="print-sheet landscape">
       <div className="flex items-center gap-3 border-b border-slate-300 pb-2 mb-3">
@@ -611,7 +612,7 @@ function ParentsSheet({ course, rows, state, half, withKA }) {
               <th />{quarters && <th />}
               {withKA && <th colSpan={ka.length + 1} className="p-1 text-center border-l border-slate-300">Klassenarbeiten</th>}
               {lzk.length > 0 && <th colSpan={lzk.length} className="p-1 text-center border-l border-slate-300">{withKA ? 'Lernzielkontrollen' : 'Tests'}</th>}
-              <th colSpan={6} />
+              <th colSpan={5} />
             </tr>
           )}
           <tr className="text-left border-b-2 border-slate-400 align-bottom">
@@ -621,8 +622,7 @@ function ParentsSheet({ course, rows, state, half, withKA }) {
             {withKA && <th className={`${cell} bg-slate-100`}>Ø</th>}
             {lzk.map((x) => <th key={x.id} className={`${cell} font-semibold`} style={{ maxWidth: '18mm' }}>{x.title || 'LZK'}<div className="font-normal text-[7pt] text-slate-500">{L.fmtDateShort(x.date)}</div></th>)}
             <th className="p-1 text-center border-l border-slate-300">SoMi</th>
-            <th className="p-1 text-center">Schnitt</th>
-            <th className="p-1 text-center">Note jetzt</th>
+            <th className="p-1 text-center">Gesamt</th>
             <th className="p-1 text-center">Gefehlt</th>
             <th className="p-1">Beobachtungen</th>
             <th className="p-1" style={{ width: '22%' }}>Notizen</th>
@@ -636,10 +636,9 @@ function ParentsSheet({ course, rows, state, half, withKA }) {
                 <td className="p-1 font-semibold whitespace-nowrap">{pupil.name}{r.risk ? ' (gefährdet)' : ''}</td>
                 {quarters && <td className="p-1 text-center">{q ? L.fmtGrade(q.value) : '–'}</td>}
                 {ka.map((x) => <td key={x.id} className={cell}>{x.grades[pupil.id] == null ? '–' : L.fmtGrade(x.grades[pupil.id])}</td>)}
-                {withKA && <td className={`${cell} bg-slate-100`}>{L.fmtNum(r.kaAvg)}</td>}
+                {withKA && <td className={`${cell} bg-slate-100`}>{tg(r.kaAvg)}</td>}
                 {lzk.map((x) => <td key={x.id} className={cell}>{x.grades[pupil.id] == null ? '–' : L.fmtGrade(x.grades[pupil.id])}</td>)}
-                <td className="p-1 text-center border-l border-slate-300">{L.fmtNum(r.somi)}</td>
-                <td className="p-1 text-center">{L.fmtNum(r.total)}</td>
+                <td className="p-1 text-center border-l border-slate-300">{tg(r.somi)}</td>
                 <td className="p-1 text-center font-semibold">{r.report == null ? '–' : L.fmtGrade(r.report)}</td>
                 <td className="p-1 text-center">{r.missing ? `${r.missing}×` : '–'}</td>
                 <td className="p-1">{r.tagList.slice(0, 4).map((t) => `${t.tag.label} (${t.n}×)`).join(', ') || '–'}</td>
