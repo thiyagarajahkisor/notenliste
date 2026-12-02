@@ -470,6 +470,9 @@ export const surnameKey = (name) => {
   return parts.length > 1 ? parts[parts.length - 1] + ' ' + parts.slice(0, -1).join(' ') : n;
 };
 export const compareNames = (a, b) => surnameKey(a).localeCompare(surnameKey(b), 'de', { sensitivity: 'base' }) || String(a).localeCompare(String(b), 'de');
+// Kurse nach Klasse aufsteigend (5, 6, … 10), dann nach Name (8.1 vor 8.2), dann Fach
+export const compareCourses = (a, b) => (Number(a.grade) || 99) - (Number(b.grade) || 99)
+  || String(a.name || '').localeCompare(String(b.name || ''), 'de', { numeric: true }) || String(a.subject || '').localeCompare(String(b.subject || ''), 'de');
 export const sortByName = (list) => [...list].sort((a, b) => compareNames(a.name, b.name));
 
 export function coursePupils(state, course) {

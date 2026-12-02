@@ -314,8 +314,8 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
   const [menuId, setMenuId] = useState(null);
   const [planOpen, setPlanOpen] = useState(false);
   const menuCourse = menuId ? state.courses.find((c) => c.id === menuId) : null;
-  const active = state.courses.filter((c) => !c.archived);
-  const archived = state.courses.filter((c) => c.archived);
+  const active = state.courses.filter((c) => !c.archived).sort(L.compareCourses);
+  const archived = state.courses.filter((c) => c.archived).sort(L.compareCourses);
   const byYear = {};
   archived.forEach((c) => { (byYear[c.schoolYear] = byYear[c.schoolYear] || []).push(c); });
   const allSubjects = [...new Set(state.courses.map((c) => L.subjectKey(c.subject)))];
