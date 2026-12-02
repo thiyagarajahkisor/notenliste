@@ -628,7 +628,7 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
       </section>
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className={`${card} p-4`}><div className={label}>Kursschnitt</div><div className={`font-display text-3xl font-semibold tabular-nums ${gradeTone(classAvg)}`}>{L.fmtNum(classAvg)}</div></div>
-        <div className={`${card} p-4`}><div className={label}>Gefährdet<Help label="Was heißt gefährdet?">Der Gesamtschnitt entspricht 4- oder schlechter (ab 4,17).</Help></div><div className="font-display text-3xl font-semibold tabular-nums text-rose-700">{riskCount}</div></div>
+        <div className={`${card} p-4`}><div className={label}>Gefährdet<Help label="Was heißt gefährdet?">Der Gesamtschnitt entspricht 4- oder schlechter (ab 4,17).</Help></div><div className="font-display text-3xl font-semibold tabular-nums text-orange-700">{riskCount}</div></div>
         <div className={`${card} p-4 col-span-2`}>
           <div className={label}>Verteilung Zeugnis-Vorschlag</div>
           <div className="flex items-end gap-2 h-[52px]">
@@ -656,18 +656,18 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
           </thead>
           <tbody>
             {sorted.map(({ pupil, r }) => (
-              <tr key={pupil.id} onClick={() => setDetail(pupil.id)} className={`cursor-pointer border-b border-slate-50 last:border-0 hover:bg-sky-50/60 ${r.risk ? 'bg-rose-50/60' : ''}`}>
+              <tr key={pupil.id} onClick={() => setDetail(pupil.id)} className={`cursor-pointer border-b border-slate-50 last:border-0 hover:bg-sky-50/60 ${r.risk ? 'bg-orange-50/60' : ''}`}>
                 <td className="px-4 py-2.5">
                   <div className="flex items-center gap-2 min-h-[32px]">
                     <span className="font-semibold text-slate-800 whitespace-nowrap">{pupil.name}</span>
-                    {r.risk && <span className="rounded-full bg-rose-100 text-rose-800 border border-rose-200 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">Gefährdet</span>}
+                    {r.risk && <span className="rounded-full bg-orange-100 text-orange-800 border border-orange-200 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">Gefährdet</span>}
                   </div>
                   <div className="text-[11px] text-slate-400 tabular-nums">{r.lessonCount} Std. Ø {L.fmtNum(r.lessonAvg)} · LZK Ø {L.fmtNum(r.lzkAvg)}{r.missing ? ` · ${r.missing}× gefehlt` : ''}</div>
                 </td>
                 <td className={`px-3 py-2.5 text-right tabular-nums ${gradeTone(r.somi)}`}>{L.fmtNum(r.somi)}</td>
                 {withKA && <td className={`px-3 py-2.5 text-right tabular-nums ${gradeTone(r.kaAvg)}`}>{L.fmtNum(r.kaAvg)}</td>}
                 <td className={`px-3 py-2.5 text-right tabular-nums font-bold text-base ${gradeTone(r.total)}`}>{L.fmtNum(r.total)}</td>
-                <td className="px-3 py-2.5 text-center">{r.report != null ? <span className={`inline-flex h-9 min-w-[2.5rem] px-1.5 items-center justify-center rounded-xl border-2 font-display font-bold text-lg ${r.risk ? 'border-rose-300 bg-white text-rose-800' : 'border-slate-200 bg-white text-slate-800'}`}>{L.fmtGrade(r.report)}</span> : <span className="text-slate-300">–</span>}</td>
+                <td className="px-3 py-2.5 text-center">{r.report != null ? <span className={`inline-flex h-9 min-w-[2.5rem] px-1.5 items-center justify-center rounded-xl border-2 font-display font-bold text-lg ${r.risk ? 'border-orange-300 bg-white text-orange-800' : 'border-slate-200 bg-white text-slate-800'}`}>{L.fmtGrade(r.report)}</span> : <span className="text-slate-300">–</span>}</td>
                 <td className="px-3 py-2.5 text-center"><TrendIcon trend={r.trend} /></td>
                 <td className="px-3 py-2.5">
                   <div className="flex flex-wrap gap-1 min-w-[160px]">
@@ -708,9 +708,9 @@ function StudentDetail({ pid, onClose, rows, course, tagsById, openPupil, half }
         {stats.map(([k, v]) => (
           <div key={k} className="rounded-xl bg-slate-50 px-3 py-2"><div className="text-[11px] uppercase tracking-wider text-slate-500">{k}</div><div className={`font-display text-xl font-semibold tabular-nums ${gradeTone(v)}`}>{L.fmtNum(v)}</div></div>
         ))}
-        <div className={`rounded-xl px-3 py-2 ${r.risk ? 'bg-rose-50' : 'bg-sky-50'}`}><div className="text-[11px] uppercase tracking-wider text-slate-500">Zeugnis</div><div className="font-display text-xl font-semibold text-slate-900 flex items-center gap-2">{r.report == null ? '–' : L.fmtGrade(r.report)}<TrendIcon trend={r.trend} /></div></div>
+        <div className={`rounded-xl px-3 py-2 ${r.risk ? 'bg-orange-50' : 'bg-sky-50'}`}><div className="text-[11px] uppercase tracking-wider text-slate-500">Zeugnis</div><div className="font-display text-xl font-semibold text-slate-900 flex items-center gap-2">{r.report == null ? '–' : L.fmtGrade(r.report)}<TrendIcon trend={r.trend} /></div></div>
       </div>
-      {r.risk && <p className="mt-2 text-sm text-rose-800 flex items-center gap-1.5"><AlertTriangle size={16} />Gefährdet: Der Schnitt entspricht 4- oder schlechter.</p>}
+      {r.risk && <p className="mt-2 text-sm text-orange-800 flex items-center gap-1.5"><AlertTriangle size={16} />Gefährdet: Der Schnitt entspricht 4- oder schlechter.</p>}
       {r.tagList.length > 0 && <div className="mt-4"><div className={label}>Beobachtungen</div><div className="flex flex-wrap gap-1.5">{r.tagList.map((t) => <TagPill key={t.tag.id} tag={t.tag} n={t.n} />)}</div></div>}
       <div className="mt-5">
         <div className={label}>Alle Stunden und Noten</div>
