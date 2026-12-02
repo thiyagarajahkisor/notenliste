@@ -412,6 +412,8 @@ const mix = (a, b, shareA) => {
   if (b == null) return a;
   return a * shareA + b * (1 - shareA);
 };
+// Zeugnis-Vorschlag mit Tendenz: auf Drittel runden (2,6 → 3+, 2,4 → 2-)
+export const tendencyReport = (v) => (v == null ? null : Math.min(6, Math.max(1, Math.round(Math.round(v * 3) / 3 * 10) / 10)));
 export const roundReport = (v) => (v == null ? null : Math.min(6, Math.max(1, Math.floor(v + 0.5 + 1e-9))));
 export const isKipp = (v) => {
   if (v == null) return false;

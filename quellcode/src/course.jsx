@@ -302,7 +302,7 @@ function GradeSheet({ student, entry, tags, onClose, onChange, onPrev, onNext, p
 
 /* ---------- Notenbuch ---------- */
 
-function GradeCell({ value, onCommit, id, disabled }) {
+function GradeCell({ value, onCommit, id, disabled, label }) {
   const [text, setText] = useState(value == null ? '' : L.fmtGrade(value));
   const [bad, setBad] = useState(false);
   useEffect(() => { setText(value == null ? '' : L.fmtGrade(value)); setBad(false); }, [value]);
@@ -314,7 +314,7 @@ function GradeCell({ value, onCommit, id, disabled }) {
     setText(r.value == null ? '' : L.fmtGrade(r.value));
   };
   return (
-    <input id={id} inputMode="decimal" autoComplete="off" value={text} placeholder="–" disabled={disabled}
+    <input id={id} aria-label={label} inputMode="decimal" autoComplete="off" value={text} placeholder="–" disabled={disabled}
       onChange={(e) => { setText(e.target.value); setBad(false); }} onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
@@ -1120,7 +1120,7 @@ function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfi
     const o = {};
     pupils.forEach((p) => {
       const prev = (state.history[p.id] || []).find((e) => e.id === `${p.id}_${course.id}_z${half}`);
-      o[p.id] = prev ? prev.value : L.computeStudent(p.id, course, tagsById, calcHalf).report;
+      o[p.id] = prev ? prev.value : L.tendencyReport(L.computeStudent(p.id, course, tagsById, calcHalf).total);
     });
     return o;
   });
@@ -1134,11 +1134,11 @@ function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfi
       </div>}>
       {archiveMode ? (
         <div className="text-sm text-slate-600 mb-3 space-y-1">
-          <p><b>Schritt 1:</b> Prüfe rechts die Zeugnisnoten. Die App schlägt den gerundeten Schnitt{calcHalf === 2 ? ' aus dem 2. Halbjahr' : ''} vor, du kannst jede Note ändern. „keine“ heißt: Für diesen Schüler wird keine Zeugnisnote gespeichert.</p>
+          <p><b>Schritt 1:</b> Prüfe rechts die Zeugnisnoten. Die App schlägt den Schnitt{calcHalf === 2 ? ' aus dem 2. Halbjahr' : ''} mit Tendenz vor. Du kannst jede Note ändern, z. B. 2, 2+ oder 3-. Feld leer = keine Zeugnisnote für diesen Schüler.</p>
           <p><b>Schritt 2:</b> Tippe auf „Speichern &amp; abschließen“. Zeugnisnoten und Klassenarbeiten kommen in die Schülerakten, der Kurs wandert zu „Frühere Schuljahre“.</p>
           {course.draft && <p className="text-amber-700">Die offene Stunde wird dabei verworfen.</p>}
         </div>
-      ) : <p className="text-sm text-slate-600 mb-3">Rechts steht die Zeugnisnote, die gespeichert wird. Die App schlägt den gerundeten Schnitt aus dem 1. Halbjahr vor, du kannst jede Note ändern. Die Klassenarbeitsnoten kommen automatisch mit in die Schülerakten. Alles, was du danach einträgst, zählt fürs 2. Halbjahr.</p>}
+      ) : <p className="text-sm text-slate-600 mb-3">Rechts steht die Zeugnisnote, die gespeichert wird. Die App schlägt den Schnitt aus dem 1. Halbjahr mit Tendenz vor. Du kannst jede Note ändern, z. B. 2, 2+ oder 3-. Feld leer = keine Zeugnisnote. Die Klassenarbeitsnoten kommen automatisch mit in die Schülerakten. Alles, was du danach einträgst, zählt fürs 2. Halbjahr.</p>}
       <div className="flex items-center gap-3 pb-1 border-b border-slate-200 text-xs font-semibold text-slate-500">
         <span className="flex-1">Schüler</span><span className="w-28 text-right">Berechneter Schnitt</span><span className="w-20 text-center">Zeugnisnote</span>
       </div>
@@ -1149,9 +1149,7 @@ function FinalizeModal({ half, course, pupils, tagsById, state, onClose, onConfi
             <li key={p.id} className="py-2 flex items-center gap-3">
               <span className="flex-1 font-medium min-w-0 truncate">{p.name}</span>
               <span className={`w-28 text-right text-sm tabular-nums ${r.total == null ? 'text-slate-400' : gradeTone(r.total)}`}>{r.total == null ? 'noch keine Noten' : L.fmtNum(r.total)}</span>
-              <select aria-label={`Zeugnisnote ${p.name}`} className={`${input} !w-20 text-center font-semibold`} value={finals[p.id] ?? ''} onChange={(e) => setFinals({ ...finals, [p.id]: e.target.value ? Number(e.target.value) : null })}>
-                <option value="">keine</option>{[1, 2, 3, 4, 5, 6].map((g) => <option key={g} value={g}>{g}</option>)}
-              </select>
+              <span className="w-20 flex justify-center"><GradeCell id={`zeugnis__${p.id}`} label={`Zeugnisnote ${p.name}`} value={finals[p.id] ?? null} onCommit={(v) => setFinals((f) => ({ ...f, [p.id]: v }))} /></span>
             </li>
           );
         })}

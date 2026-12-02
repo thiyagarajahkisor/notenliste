@@ -599,7 +599,7 @@ function DevChart({ entries, live, subjects }) {
             <g key={k}>
               {ka.map((e, i) => <circle key={i} cx={x(e.grade, e.half || 1) + ((i % 5) - 2) * 4} cy={y(e.value)} r="3" fill={col} opacity=".35"><title>{e.title}: {L.fmtGrade(e.value)}</title></circle>)}
               {z.length > 1 && <polyline points={z.map((e) => `${x(e.grade, e.half)},${y(e.value)}`).join(' ')} fill="none" stroke={col} strokeWidth="2.5" strokeLinejoin="round" />}
-              {z.map((e, i) => <circle key={i} cx={x(e.grade, e.half)} cy={y(e.value)} r="5" fill="#fff" stroke={col} strokeWidth="2.5"><title>Zeugnis {L.periodLabel(e)}: {e.value}</title></circle>)}
+              {z.map((e, i) => <circle key={i} cx={x(e.grade, e.half)} cy={y(e.value)} r="5" fill="#fff" stroke={col} strokeWidth="2.5"><title>Zeugnis {L.periodLabel(e)}: {L.fmtGrade(e.value)}</title></circle>)}
               {lv.map((l, i) => <circle key={'l' + i} cx={x(l.grade, l.half)} cy={y(l.value)} r="5" fill={col} opacity=".55"><title>aktuell {L.fmtNum(l.value)}</title></circle>)}
             </g>
           );
@@ -783,7 +783,7 @@ function EntryForm({ initial, onSave, onCancel }) {
     const r = L.parseGrade(val);
     if (!r.ok || r.value == null) { setErr('Bitte eine Note von 1 bis 6 eingeben.'); return; }
     if (!String(f.subject).trim()) { setErr('Bitte ein Fach angeben.'); return; }
-    onSave({ ...f, subject: String(f.subject).trim(), value: f.kind === 'zeugnis' ? Math.round(r.value) : r.value, grade: Number(f.grade), half: Number(f.half) });
+    onSave({ ...f, subject: String(f.subject).trim(), value: r.value, grade: Number(f.grade), half: Number(f.half) });
   };
   return (
     <form onSubmit={submit} className="mt-4 rounded-2xl bg-slate-50 p-3 space-y-3">
@@ -837,7 +837,7 @@ function EGView({ state, update, tagsById, openPupil, offer }) {
     const head = ['Schüler', ...periods.map(([g, h]) => `Zeugnis ${g}.${h}`), ...gs.map((g) => `KA-Schnitt Kl. ${g}`), 'Zeugnis-Schnitt', 'KA-Schnitt', 'Wert', 'Entwicklung', 'Vorschlag'];
     const lines = rows.map(({ p, d }) => [
       p.name,
-      ...periods.map(([g, h]) => { const z = d.zeugnis.find((e) => e.grade === g && e.half === h); const l = d.liveUsed.find((e) => e.grade === g && e.half === h); return z ? z.value : l ? `${L.fmtNum(l.value)} (aktuell)` : ''; }),
+      ...periods.map(([g, h]) => { const z = d.zeugnis.find((e) => e.grade === g && e.half === h); const l = d.liveUsed.find((e) => e.grade === g && e.half === h); return z ? L.fmtGrade(z.value) : l ? `${L.fmtNum(l.value)} (aktuell)` : ''; }),
       ...gs.map((g) => { const v = d.kaByGrade[g]; return v && v.length ? L.fmtNum(v.reduce((a, b) => a + b, 0) / v.length) : ''; }),
       L.fmtNum(d.zAvg), L.fmtNum(d.kaAvg), L.fmtNum(d.score), d.trend ? { up: 'verbessert', flat: 'stabil', down: 'verschlechtert' }[d.trend] : '', d.suggestion ? sugText[d.suggestion] : '',
     ]);
@@ -900,7 +900,7 @@ function EGView({ state, update, tagsById, openPupil, offer }) {
                   {periods.map(([g, h]) => {
                     const z = d.zeugnis.find((e) => e.grade === g && e.half === h);
                     const l = d.liveUsed.find((e) => e.grade === g && e.half === h);
-                    return <td key={`${g}${h}`} className="px-2 py-2.5 text-center tabular-nums">{z ? <span className={`font-semibold ${gradeTone(z.value)}`}>{z.value}</span> : l ? <span className={`italic ${gradeTone(l.value)}`} title="aktueller Schnitt">{L.fmtNum(l.value, 1)}</span> : <span className="text-slate-300">–</span>}</td>;
+                    return <td key={`${g}${h}`} className="px-2 py-2.5 text-center tabular-nums">{z ? <span className={`font-semibold ${gradeTone(z.value)}`}>{L.fmtGrade(z.value)}</span> : l ? <span className={`italic ${gradeTone(l.value)}`} title="aktueller Schnitt">{L.fmtNum(l.value, 1)}</span> : <span className="text-slate-300">–</span>}</td>;
                   })}
                   <td className={`px-2 py-2.5 text-right tabular-nums ${gradeTone(d.zAvg)}`}>{L.fmtNum(d.zAvg)}</td>
                   <td className={`px-2 py-2.5 text-right tabular-nums ${gradeTone(d.kaAvg)}`}>{L.fmtNum(d.kaAvg)}</td>
