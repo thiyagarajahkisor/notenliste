@@ -215,6 +215,8 @@ export function demoState() {
   const syStart5 = Number(sy5.slice(0, 4));
   const names = ['Ali K.', 'Ben M.', 'Clara S.', 'Deniz Y.', 'Emma W.', 'Finn H.', 'Greta L.', 'Hamza O.'];
   const pupils = names.map((name, i) => ({ id: 's' + (i + 1), name }));
+  pupils[3].info = { nta: true, ntaText: '25 % mehr Zeit bei Klassenarbeiten', foerder: '', foerderText: '', notes: [{ id: 'n1', date: todayISO(), text: 'Info von der Klassenleitung: Lese-Rechtschreib-Schwäche, Rechtschreibung in Mathe nicht bewerten.' }] };
+  pupils[6].info = { nta: false, ntaText: '', foerder: 'Lernen', foerderText: 'zieldifferent', notes: [] };
   const ids = pupils.map((p) => p.id);
   const E = (grade, tags = [], note = '') => ({ grade, tags, note });
 
