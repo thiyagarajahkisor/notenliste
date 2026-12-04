@@ -4,13 +4,13 @@ import { createPortal } from 'react-dom';
 import {
   ClipboardCheck, BookOpen, BarChart3, Settings, Plus, Trash2, Pencil, Check, X, ChevronLeft, ChevronDown, Download, Upload,
   RotateCcw, Copy, AlertTriangle, ShieldCheck, FileJson, RefreshCw, Cloud, CloudOff, HardDrive, Archive, GraduationCap,
-  Search, FolderOpen, Layers, Smartphone, Loader2, FileSpreadsheet, SlidersHorizontal, LogIn, LogOut, MonitorDown, Share, MoreHorizontal, CalendarClock, Printer, Lock, KeyRound,
+  Search, FolderOpen, Layers, Smartphone, Loader2, FileSpreadsheet, SlidersHorizontal, LogIn, LogOut, MonitorDown, Share, MoreHorizontal, CalendarClock, Printer, Lock, KeyRound, StickyNote,
 } from 'lucide-react';
 import * as L from './logic.js';
 import { createSync } from './sync.js';
 import * as D from './drive.js';
 import * as C from './crypto.js';
-import { CHIP, gradeTone, btn, btnPrimary, btnGhost, input, card, label, Logo, Modal, ConfirmButton, ActionButton, Help, TrendIcon, EmptyState, Segmented } from './ui.jsx';
+import { CHIP, gradeTone, btn, btnPrimary, btnGhost, input, card, label, Logo, Modal, ConfirmButton, ActionButton, Help, TrendIcon, EmptyState, Segmented, PupilBadges, FOERDER_AREAS } from './ui.jsx';
 import { DevChart, PupilSheet, SUBJECT_COLORS } from './sheet.jsx';
 import { LessonTab, GradebookTab, DashboardTab, CourseAdminTab, CourseForm, CourseMenu, addNamesToCourse } from './course.jsx';
 
@@ -555,7 +555,7 @@ function PupilRows({ state, list, openPupil, former, empty }) {
         return (
           <li key={p.id}>
             <button onClick={() => openPupil(p.id)} className="w-full text-left px-4 py-3 flex flex-wrap items-center gap-3 hover:bg-sky-50/60 min-h-[56px]">
-              <span className={`font-semibold flex-1 min-w-[140px] ${former ? 'text-slate-600' : 'text-slate-800'}`}>{p.name}</span>
+              <span className={`font-semibold flex-1 min-w-[140px] ${former ? 'text-slate-600' : 'text-slate-800'}`}>{p.name}<PupilBadges pupil={p} className="ml-2" /></span>
               <span className="flex flex-wrap gap-1">{cs.map((c) => <span key={c.id} className={`rounded-full px-2 py-0.5 text-xs border ${former ? 'bg-slate-50 text-slate-600 border-slate-200' : 'bg-sky-50 text-sky-800 border-sky-100'}`}>{former ? `zuletzt ${c.name} ${c.subject} (${c.schoolYear})` : `${c.name} ${c.subject}`}</span>)}</span>
               <span className="text-xs text-slate-500 tabular-nums">{h.filter((e) => e.kind === 'zeugnis').length} Zeugnisnoten · {h.filter((e) => e.kind === 'ka').length} KAs</span>
             </button>
@@ -608,7 +608,7 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
   };
 
   return (
-    <Modal open onClose={onClose} wide title={<span className="flex items-center gap-2"><FolderOpen size={20} className="text-slate-400" />Schülerakte {pupil.name}</span>}
+    <Modal open onClose={onClose} wide title={<span className="flex items-center gap-2"><FolderOpen size={20} className="text-slate-400" />Schülerakte {pupil.name}<PupilBadges pupil={pupil} /></span>}
       footer={<div className="flex flex-wrap gap-2 justify-between">
         <span className="flex flex-wrap gap-2">
           <button className={btnGhost} onClick={() => setRename(pupil.name)}><Pencil size={16} />Umbenennen</button>
@@ -623,6 +623,7 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
           <button className={btnGhost} type="button" onClick={() => setRename(null)} aria-label="Abbrechen"><X size={18} /></button>
         </form>
       )}
+      <PupilInfo pupil={pupil} update={update} notify={notify} />
       {activeCourses.length > 0 && (
         <div className="flex flex-wrap gap-2 mb-4">
           {activeCourses.map((c) => {
@@ -680,6 +681,95 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
         <ConfirmButton confirmText="Ja, endgültig löschen" icon={<Trash2 size={16} />} onConfirm={() => { update((s) => L.deletePupil(s, pid)); notify(`Akte von ${pupil.name} gelöscht`); onClose(); }}>Akte endgültig löschen</ConfirmButton>
       </details>
     </Modal>
+  );
+}
+
+/* Infos zum Kind: Nachteilsausgleich, Förderbedarf, Notizen (nur intern, nicht im Schülerbogen) */
+const EMPTY_INFO = { nta: false, ntaText: '', foerder: '', foerderText: '', notes: [] };
+
+function PupilInfo({ pupil, update, notify }) {
+  const info = { ...EMPTY_INFO, ...(pupil.info || {}) };
+  const [edit, setEdit] = useState(null);
+  const [note, setNote] = useState(null);
+  const has = info.nta || info.foerder || info.notes.length > 0;
+  const setInfo = (fn) => update((s) => { const p = s.pupils.find((x) => x.id === pupil.id); if (!p) return; p.info = { ...EMPTY_INFO, ...(p.info || {}) }; fn(p.info); });
+  const saveEdit = (e) => {
+    e.preventDefault();
+    setInfo((i) => { i.nta = edit.nta; i.ntaText = edit.nta ? edit.ntaText.trim() : ''; i.foerder = edit.foerder; i.foerderText = edit.foerder ? edit.foerderText.trim() : ''; });
+    setEdit(null); notify('Infos gespeichert');
+  };
+  const saveNote = (e) => {
+    e.preventDefault();
+    if (!note.trim()) { setNote(null); return; }
+    setInfo((i) => { i.notes = [...i.notes, { id: 'n' + L.uid(), date: L.todayISO(), text: note.trim() }]; });
+    setNote(null); notify('Notiz gespeichert');
+  };
+  const sorted = [...info.notes].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+
+  if (edit) return (
+    <form onSubmit={saveEdit} className="mb-4 rounded-2xl bg-slate-50 p-3 space-y-3">
+      <label className="flex items-center gap-3 min-h-[44px] cursor-pointer">
+        <input type="checkbox" className="h-5 w-5 accent-amber-600" checked={edit.nta} onChange={(e) => setEdit({ ...edit, nta: e.target.checked })} />
+        <span className="font-medium text-slate-800">Nachteilsausgleich (NTA)</span>
+      </label>
+      {edit.nta && <input aria-label="Was gilt beim NTA?" className={input} placeholder="Was gilt? z. B. 25 % mehr Zeit bei Klassenarbeiten" value={edit.ntaText} onChange={(e) => setEdit({ ...edit, ntaText: e.target.value })} />}
+      <div>
+        <div className={label}>Sonderpädagogischer Förderbedarf</div>
+        <select aria-label="Förderschwerpunkt" className={input} value={edit.foerder} onChange={(e) => setEdit({ ...edit, foerder: e.target.value })}>
+          <option value="">Kein Förderbedarf</option>
+          {FOERDER_AREAS.map((a) => <option key={a} value={a}>{a}</option>)}
+        </select>
+      </div>
+      {edit.foerder && <input aria-label="Hinweise zum Förderbedarf" className={input} placeholder="Hinweise, z. B. zieldifferent, Schulbegleitung" value={edit.foerderText} onChange={(e) => setEdit({ ...edit, foerderText: e.target.value })} />}
+      <div className="flex gap-2 justify-end">
+        <button type="button" className={btnGhost} onClick={() => setEdit(null)}>Abbrechen</button>
+        <button type="submit" className={btnPrimary}><Check size={18} />Speichern</button>
+      </div>
+    </form>
+  );
+
+  const noteForm = note != null && (
+    <form onSubmit={saveNote} className="mt-2 space-y-2">
+      <textarea aria-label="Notiz" rows={3} autoFocus className={`${input} py-2`} placeholder="z. B. Info der Klassenleitung vom Elterngespräch" value={note} onChange={(e) => setNote(e.target.value)} />
+      <div className="flex gap-2 justify-end">
+        <button type="button" className={btnGhost} onClick={() => setNote(null)}>Abbrechen</button>
+        <button type="submit" className={btnPrimary}><Check size={18} />Notiz speichern</button>
+      </div>
+    </form>
+  );
+
+  if (!has) return (
+    <div className="mb-4">
+      {note == null ? (
+        <div className="flex flex-wrap gap-2">
+          <button className={btnGhost} onClick={() => setEdit({ ...info })}><Plus size={16} />NTA oder Förderbedarf</button>
+          <button className={btnGhost} onClick={() => setNote('')}><StickyNote size={16} />Notiz</button>
+        </div>
+      ) : noteForm}
+    </div>
+  );
+
+  return (
+    <div className="mb-4 rounded-2xl border border-amber-200/70 bg-amber-50/40 p-3 text-sm">
+      <div className="flex items-center justify-between gap-2 mb-1">
+        <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Infos zum Kind <span className="normal-case font-normal tracking-normal">· nur für dich, nicht im Schülerbogen</span></span>
+        <button className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-slate-500 hover:bg-white" onClick={() => setEdit({ ...info })} aria-label="NTA und Förderbedarf bearbeiten"><Pencil size={15} /></button>
+      </div>
+      {info.nta && <p className="py-0.5"><b className="text-amber-800">Nachteilsausgleich</b>{info.ntaText ? `: ${info.ntaText}` : ''}</p>}
+      {info.foerder && <p className="py-0.5"><b className="text-violet-800">Förderbedarf {info.foerder}</b>{info.foerderText ? `: ${info.foerderText}` : ''}</p>}
+      {sorted.length > 0 && (
+        <ul className={`${info.nta || info.foerder ? 'mt-2 pt-2 border-t border-amber-200/60' : ''} space-y-1`}>
+          {sorted.map((n) => (
+            <li key={n.id} className="flex items-start gap-2">
+              <span className="text-slate-500 tabular-nums shrink-0 pt-0.5">{L.fmtDate(n.date)}</span>
+              <span className="flex-1 whitespace-pre-wrap text-slate-800">{n.text}</span>
+              <ActionButton className="h-8 w-8 shrink-0 rounded-lg inline-flex items-center justify-center text-slate-400 hover:bg-rose-50 hover:text-rose-600" icon={<Trash2 size={14} />} onConfirm={() => { setInfo((i) => { i.notes = i.notes.filter((x) => x.id !== n.id); }); notify('Notiz gelöscht'); }}><span className="sr-only">Notiz löschen</span></ActionButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      {note == null ? <button className="mt-1 inline-flex items-center gap-1.5 min-h-[36px] text-sky-800 font-medium hover:underline" onClick={() => setNote('')}><Plus size={15} />Notiz hinzufügen</button> : noteForm}
+    </div>
   );
 }
 

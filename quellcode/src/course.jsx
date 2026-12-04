@@ -7,8 +7,7 @@ import {
 import * as L from './logic.js';
 import {
   LESSON_STYLE, LESSON_BTN_ACTIVE, CHIP, gradeTone, btn, btnPrimary, btnGhost, btnDanger, input, card, label,
-  Modal, ConfirmButton, ActionButton, Help, TrendIcon, TagPill, EmptyState, Segmented,
-} from './ui.jsx';
+  Modal, ConfirmButton, ActionButton, Help, TrendIcon, TagPill, EmptyState, Segmented, PupilBadges } from './ui.jsx';
 
 const useCourseUpdate = (update, course) => (fn, after) => update((s) => { const c = s.courses.find((x) => x.id === course.id); if (c) fn(c, s); if (after) after(s); });
 
@@ -195,7 +194,7 @@ export function LessonTab({ state, update, notify, course, pupils, tagsById, goT
               <button key={p.id} onClick={() => setOpenSid(p.id)} className={`text-left ${card} p-3 min-h-[92px] flex items-center gap-3 hover:border-sky-300 active:scale-[.99] transition ${changed ? 'ring-1 ring-sky-200' : ''}`}>
                 <span className={`h-14 w-14 shrink-0 rounded-2xl border-2 flex items-center justify-center font-mono font-bold ${e.grade === 'fehlt' ? 'text-xs' : 'text-2xl'} ${LESSON_STYLE[e.grade]}`}>{e.grade}</span>
                 <span className="min-w-0 flex-1">
-                  <span className={`block font-semibold truncate ${e.grade === 'fehlt' ? 'text-slate-400' : 'text-slate-800'}`}>{p.name}</span>
+                  <span className={`block font-semibold truncate ${e.grade === 'fehlt' ? 'text-slate-400' : 'text-slate-800'}`}>{p.name}<PupilBadges pupil={p} className="ml-1.5" /></span>
                   <span className="mt-1 flex flex-wrap gap-1 items-center">
                     {tl.slice(0, 3).map((t) => <span key={t} className={`h-2 w-2 rounded-full ${CHIP[tagsById[t].cat].dot}`} />)}
                     {tl.length > 0 && <span className="text-[11px] text-slate-500 leading-tight line-clamp-2">{tl.map((t) => tagsById[t].label).join(', ')}</span>}
@@ -539,7 +538,7 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly, 
             <tbody>
               {pupils.map((p, i) => (
                 <tr key={p.id} className={i % 2 ? 'bg-slate-50/60' : ''}>
-                  <td className={`sticky left-0 z-10 px-4 py-1.5 font-medium text-slate-800 whitespace-nowrap ${i % 2 ? 'bg-slate-50' : 'bg-white'}`}>{p.name}</td>
+                  <td className={`sticky left-0 z-10 px-4 py-1.5 font-medium text-slate-800 whitespace-nowrap ${i % 2 ? 'bg-slate-50' : 'bg-white'}`}>{p.name}<PupilBadges pupil={p} className="ml-1.5" /></td>
                   {exams.map((ex) => (
                     <td key={ex.id} className="px-2 py-1.5">
                       {ex.maxPoints > 0

@@ -161,3 +161,19 @@ export function Help({ children, label = 'Erklärung' }) {
     </>
   );
 }
+
+// Förderschwerpunkte (NRW, AO-SF) für die Infos zum Kind
+export const FOERDER_AREAS = ['Lernen', 'Sprache', 'Emotionale und soziale Entwicklung', 'Geistige Entwicklung', 'Hören und Kommunikation', 'Sehen', 'Körperliche und motorische Entwicklung', 'Sonstiges'];
+
+// Dezente Kennzeichen am Namen: NTA (Nachteilsausgleich) und Förderbedarf
+export function PupilBadges({ pupil, className = '' }) {
+  const info = pupil && pupil.info;
+  if (!info || (!info.nta && !info.foerder)) return null;
+  const base = 'inline-flex items-center rounded-md px-1.5 py-px text-[10px] font-semibold leading-4 tracking-wide border align-middle';
+  return (
+    <span className={`inline-flex gap-1 ${className}`}>
+      {info.nta && <span className={`${base} bg-amber-50 text-amber-800 border-amber-200`} title={`Nachteilsausgleich${info.ntaText ? ': ' + info.ntaText : ''}`}>NTA</span>}
+      {info.foerder && <span className={`${base} bg-violet-50 text-violet-800 border-violet-200`} title={`Förderbedarf: ${info.foerder}${info.foerderText ? ' (' + info.foerderText + ')' : ''}`}>Förder</span>}
+    </span>
+  );
+}
