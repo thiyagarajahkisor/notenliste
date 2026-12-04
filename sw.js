@@ -1,5 +1,5 @@
 // Service Worker: App offline verfügbar machen. Eigene Dateien: erst Netz (für Updates), sonst Cache.
-const VERSION = '20261204152953';
+const VERSION = '20261204155858';
 const CACHE = 'notenliste-' + VERSION;
 const SHELL = ['./', './index.html', './app.js', './app.css', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon.png', './icons/logo.png'];
 

@@ -475,7 +475,7 @@ function CourseCard(props) {
   );
 }
 
-const KIND_ORDER = { ka: 0, quartal: 1, zeugnis: 2 };
+const KIND_ORDER = { ka: 0, quartal: 1, schnitt: 2, zeugnis: 2 };
 
 function CardAlerts({ c, state, archived }) {
   if (archived || !state) return null;
@@ -594,45 +594,66 @@ function PupilRows({ state, list, openPupil, former, empty }) {
   );
 }
 
+// Notenentwicklung: je Fach eine Linie durch die Zeugnisnoten, gestrichelt weiter zum aktuellen Schnitt
 function DevChart({ entries, live, subjects }) {
-  const pts = [...entries, ...live];
+  const zAll = entries.filter((e) => e.kind === 'zeugnis' && e.grade && e.value != null);
+  const lAll = live.filter((l) => l.grade);
+  const pts = [...zAll, ...lAll];
   if (!pts.length) return null;
-  const grades = pts.map((e) => Number(e.grade)).filter(Boolean);
-  const gMin = Math.min(5, ...grades), gMax = Math.max(gMin + 1, ...grades);
+  const pk = (e) => Number(e.grade) * 2 + (Number(e.half) === 2 ? 1 : 0);
+  const kMin = Math.min(...pts.map(pk)), kMax = Math.max(kMin + 1, ...pts.map(pk));
   const periods = [];
-  for (let g = gMin; g <= gMax; g++) { periods.push([g, 1]); periods.push([g, 2]); }
-  const W = 640, H = 220, padL = 34, padR = 14, padT = 14, padB = 30;
-  const x = (g, h) => padL + ((periods.findIndex(([a, b]) => a === Number(g) && b === Number(h)) + 0.5) / periods.length) * (W - padL - padR);
+  for (let k = kMin; k <= kMax; k++) periods.push([Math.floor(k / 2), (k % 2) + 1]);
+  const W = 640, H = 230, padL = 30, padR = 24, padT = 22, padB = 34;
+  const x = (e) => padL + ((pk(e) - kMin + 0.5) / periods.length) * (W - padL - padR);
   const y = (v) => padT + ((v - 1) / 5) * (H - padT - padB);
   const keys = [...new Set(pts.map((e) => L.subjectKey(e.subject)))];
+  const colOf = (k) => SUBJECT_COLORS[Math.max(0, subjects.indexOf(k)) % SUBJECT_COLORS.length];
   return (
-    <div className="overflow-x-auto">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full min-w-[480px]" role="img" aria-label="Notenentwicklung über die Halbjahre">
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Notenentwicklung über die Halbjahre">
         {[1, 2, 3, 4, 5, 6].map((v) => (
           <g key={v}>
-            <line x1={padL} x2={W - padR} y1={y(v)} y2={y(v)} stroke="#e2e8f0" strokeWidth="1" />
-            <text x={padL - 10} y={y(v) + 4} textAnchor="end" fontSize="11" fill="#64748b">{v}</text>
+            <line x1={padL} x2={W - padR} y1={y(v)} y2={y(v)} stroke={v === 4 ? '#cbd5e1' : '#eef2f6'} strokeWidth="1" strokeDasharray={v === 4 ? '4 4' : undefined} />
+            <text x={padL - 10} y={y(v) + 4} textAnchor="end" fontSize="12" fill="#94a3b8">{v}</text>
           </g>
         ))}
-        {periods.map(([g, h]) => <text key={`${g}${h}`} x={x(g, h)} y={H - 10} textAnchor="middle" fontSize="11" fill="#64748b">{g}.{h}</text>)}
+        {periods.map(([g, h], i) => (
+          <g key={`${g}${h}`}>
+            {h === 1 && i > 0 && <line x1={x({ grade: g, half: 1 }) - (W - padL - padR) / periods.length / 2} x2={x({ grade: g, half: 1 }) - (W - padL - padR) / periods.length / 2} y1={padT - 6} y2={H - padB + 4} stroke="#eef2f6" />}
+            <text x={x({ grade: g, half: h })} y={H - 12} textAnchor="middle" fontSize="12" fill="#64748b">{g}.{h}</text>
+          </g>
+        ))}
         {keys.map((k) => {
-          const col = SUBJECT_COLORS[Math.max(0, subjects.indexOf(k)) % SUBJECT_COLORS.length];
-          const z = entries.filter((e) => e.kind === 'zeugnis' && L.subjectKey(e.subject) === k && e.grade).sort((a, b) => L.periodKey(a) - L.periodKey(b));
-          const lv = live.filter((l) => L.subjectKey(l.subject) === k);
-          const ka = entries.filter((e) => e.kind === 'ka' && L.subjectKey(e.subject) === k && e.grade);
+          const col = colOf(k);
+          const z = zAll.filter((e) => L.subjectKey(e.subject) === k).sort((a, b) => pk(a) - pk(b));
+          const lv = lAll.filter((l) => L.subjectKey(l.subject) === k).sort((a, b) => pk(a) - pk(b));
+          const last = z[z.length - 1];
           return (
             <g key={k}>
-              {ka.map((e, i) => <circle key={i} cx={x(e.grade, e.half || 1) + ((i % 5) - 2) * 4} cy={y(e.value)} r="3" fill={col} opacity=".35"><title>{e.title}: {L.fmtGrade(e.value)}</title></circle>)}
-              {z.length > 1 && <polyline points={z.map((e) => `${x(e.grade, e.half)},${y(e.value)}`).join(' ')} fill="none" stroke={col} strokeWidth="2.5" strokeLinejoin="round" />}
-              {z.map((e, i) => <circle key={i} cx={x(e.grade, e.half)} cy={y(e.value)} r="5" fill="#fff" stroke={col} strokeWidth="2.5"><title>Zeugnis {L.periodLabel(e)}: {L.fmtGrade(e.value)}</title></circle>)}
-              {lv.map((l, i) => <circle key={'l' + i} cx={x(l.grade, l.half)} cy={y(l.value)} r="5" fill={col} opacity=".55"><title>aktuell {L.fmtNum(l.value)}</title></circle>)}
+              {z.length > 1 && <polyline points={z.map((e) => `${x(e)},${y(e.value)}`).join(' ')} fill="none" stroke={col} strokeWidth="2.5" strokeLinejoin="round" />}
+              {last && lv.map((l, i) => <line key={'d' + i} x1={x(last)} y1={y(last.value)} x2={x(l)} y2={y(l.value)} stroke={col} strokeWidth="2" strokeDasharray="5 5" />)}
+              {z.map((e, i) => (
+                <g key={i}>
+                  <circle cx={x(e)} cy={y(e.value)} r="6" fill="#fff" stroke={col} strokeWidth="2.5"><title>Zeugnis {L.periodLabel(e)}: {L.fmtGrade(e.value)}</title></circle>
+                  <text x={x(e)} y={y(e.value) - 11} textAnchor="middle" fontSize="12" fontWeight="600" fill="#334155">{L.fmtGrade(e.value)}</text>
+                </g>
+              ))}
+              {lv.map((l, i) => (
+                <g key={'l' + i}>
+                  <circle cx={x(l)} cy={y(l.value)} r="6" fill={col}><title>aktuell {L.fmtNum(l.value)}</title></circle>
+                  <text x={x(l)} y={y(l.value) - 11} textAnchor="middle" fontSize="12" fontWeight="600" fill="#334155">{L.fmtNum(l.value, 1)}</text>
+                </g>
+              ))}
             </g>
           );
         })}
       </svg>
-      <div className="flex flex-wrap gap-3 text-xs text-slate-500 mt-1">
-        {keys.map((k) => <span key={k} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: SUBJECT_COLORS[Math.max(0, subjects.indexOf(k)) % SUBJECT_COLORS.length] }} />{k.charAt(0).toUpperCase() + k.slice(1)}</span>)}
-        <span>○ Zeugnis · • Klassenarbeit · ● aktueller Schnitt</span>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 mt-1">
+        {keys.length > 1 && keys.map((k) => <span key={k} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: colOf(k) }} />{k.charAt(0).toUpperCase() + k.slice(1)}</span>)}
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-full border-2 border-slate-500 bg-white" />Zeugnisnote</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-slate-500" />aktueller Schnitt (noch kein Zeugnis)</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-4 border-t border-dashed border-slate-400" />Grenze 4</span>
       </div>
     </div>
   );
@@ -702,8 +723,15 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
     .map((c) => ({ course: c, subject: c.subject, grade: c.grade, half: L.courseHalf(c), value: L.computeStudent(pid, c, tagsById).total }))
     .filter((l) => l.value != null && l.grade && !hist.some((e) => e.kind === 'zeugnis' && e.courseId === l.course.id && e.half === l.half));
   const allSubjects = [...new Set([...state.courses.map((c) => L.subjectKey(c.subject)), ...hist.map((e) => L.subjectKey(e.subject))])];
+  // Laufendes Schuljahr: Klassenarbeiten stehen erst nach dem Halbjahreszeugnis in der Akte, deshalb hier schon anzeigen
+  const doneExam = new Set(hist.filter((e) => e.examId).map((e) => e.examId));
+  const liveRows = activeCourses.flatMap((c) => [
+    ...(c.exams || []).filter((x) => x.type === 'KA' && x.grades && x.grades[pid] != null && !doneExam.has(x.id))
+      .map((x) => ({ id: 'live_' + x.id, kind: 'ka', live: true, subject: c.subject, grade: c.grade, half: L.itemHalf(x), schoolYear: c.schoolYear, title: x.title, value: x.grades[pid], date: x.date })),
+    ...live.filter((l) => l.course.id === c.id).map((l) => ({ id: 'live_avg_' + c.id, kind: 'schnitt', live: true, subject: c.subject, grade: c.grade, half: l.half, schoolYear: c.schoolYear, value: l.value })),
+  ]);
   const bySubject = {};
-  hist.forEach((e) => { (bySubject[e.subject || '–'] = bySubject[e.subject || '–'] || []).push(e); });
+  [...hist, ...liveRows].forEach((e) => { (bySubject[e.subject || '–'] = bySubject[e.subject || '–'] || []).push(e); });
 
   const [printing, setPrinting] = useState(false);
   const printSheet = () => {
@@ -775,12 +803,12 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
                     <tr key={e.id} className={`border-t border-slate-100 ${e.kind === 'zeugnis' ? 'bg-sky-50/50' : ''}`}>
                       <td className="py-1.5 pr-3 tabular-nums font-medium">{L.periodLabel(e)}</td>
                       <td className="py-1.5 pr-3 text-slate-500 tabular-nums">{e.schoolYear}</td>
-                      <td className="py-1.5 pr-3">{e.kind === 'zeugnis' ? <b>Zeugnis</b> : e.kind === 'quartal' ? <span className="text-slate-700 italic">Quartalsnote</span> : <span className="text-slate-700">{e.title || 'Klassenarbeit'}</span>}</td>
-                      <td className={`py-1.5 pr-3 text-right tabular-nums font-semibold ${gradeTone(e.value)}`}>{L.fmtGrade(e.value)}</td>
-                      <td className="py-1 text-right whitespace-nowrap">
+                      <td className="py-1.5 pr-3">{e.kind === 'zeugnis' ? <b>Zeugnis</b> : e.kind === 'quartal' ? <span className="text-slate-700 italic">Quartalsnote</span> : e.kind === 'schnitt' ? <span className="text-slate-500 italic">Aktueller Schnitt (noch kein Zeugnis)</span> : <span className="text-slate-700">{e.title || 'Klassenarbeit'}</span>}{e.live && e.kind === 'ka' && <span className="ml-2 rounded-full bg-slate-100 text-slate-500 px-2 py-0.5 text-[11px]">läuft</span>}</td>
+                      <td className={`py-1.5 pr-3 text-right tabular-nums font-semibold ${gradeTone(e.value)}`}>{e.kind === 'schnitt' ? L.fmtNum(e.value) : L.fmtGrade(e.value)}</td>
+                      <td className="py-1 text-right whitespace-nowrap">{e.live ? <span className="inline-flex h-9 items-center text-[11px] text-slate-400">im Kurs</span> : <>
                         <button className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-slate-400 hover:bg-slate-100" onClick={() => setForm(e)} aria-label="Bearbeiten"><Pencil size={15} /></button>
                         <ActionButton className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-slate-400 hover:bg-rose-50 hover:text-rose-600" icon={<Trash2 size={15} />} onConfirm={() => { update((s) => { s.history[pid] = (s.history[pid] || []).filter((x) => x.id !== e.id); }); notify('Eintrag gelöscht'); }}><span className="sr-only">Löschen</span></ActionButton>
-                      </td>
+                      </>}</td>
                     </tr>
                   ))}
                 </tbody>
