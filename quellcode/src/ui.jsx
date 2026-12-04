@@ -23,12 +23,11 @@ export const CHIP = {
   orga: { off: 'bg-white text-amber-700 border-amber-300 hover:bg-amber-50', on: 'bg-amber-400 text-amber-950 border-amber-400', dot: 'bg-amber-400', soft: 'bg-amber-50 text-amber-800 border-amber-200' },
   stoer: { off: 'bg-white text-rose-700 border-rose-300 hover:bg-rose-50', on: 'bg-rose-600 text-white border-rose-600', dot: 'bg-rose-500', soft: 'bg-rose-50 text-rose-800 border-rose-200' },
 };
+// Ruhige Farben: Noten neutral, nur Gefährdet (ab 4-) orange und 5/6 rot
 export const gradeTone = (v) => {
   if (v == null) return 'text-slate-400';
-  if (v < 2) return 'text-emerald-700';
-  if (v < 3) return 'text-teal-700';
-  if (v < 4) return 'text-slate-700';
-  if (v < 5) return 'text-amber-700';
+  if (v < 4.17) return 'text-slate-800';
+  if (v < 5) return 'text-orange-700';
   return 'text-rose-700';
 };
 export const btn = 'inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl font-medium transition active:scale-[.98] focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-200 disabled:opacity-40 disabled:pointer-events-none';

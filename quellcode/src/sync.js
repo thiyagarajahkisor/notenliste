@@ -60,7 +60,9 @@ export function createSync({ getState, replaceState, onStatus }) {
         }
         if (!status.email) D.fetchEmail().then((email) => email && set({ email }));
 
-        const adopt = !!remote && !meta.synced && getState().isDemo;
+        const cur = getState();
+        // Noch nie abgeglichen und nur Demodaten oder leer: den Stand aus Drive übernehmen, nichts überschreiben
+        const adopt = !!remote && !meta.synced && (cur.isDemo || (!cur.courses.length && !cur.pupils.length));
         const rDocs = (remote && remote.docs) || {};
         const rTomb = (remote && remote.tomb) || {};
         const ids = new Set([...Object.keys(localDocs), ...Object.keys(rDocs), ...Object.keys(meta.tomb), ...Object.keys(rTomb)]);

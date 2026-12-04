@@ -153,7 +153,12 @@ export function LessonTab({ state, update, notify, course, pupils, tagsById, goT
             <h1 className="font-display text-2xl font-semibold text-slate-900">{draft.id ? 'Stunde bearbeiten' : 'Stunde bewerten'}</h1>
             <p className="text-slate-500 text-sm">Alle stehen auf <b className="font-mono">o</b>. Tippe nur an, wer auffällt.</p>
           </div>
-          {draft.id && <button className={btnGhost} onClick={() => upd((c) => { c.draft = null; })}><X size={18} />Bearbeiten beenden</button>}
+          {draft.id && (
+            <div className="flex gap-2">
+              <ActionButton icon={<Trash2 size={17} />} onConfirm={() => { const d = draft; upd((c) => { c.lessons = c.lessons.filter((x) => x.id !== d.id); c.draft = null; }); notify(`Stunde vom ${L.fmtDate(d.date)} gelöscht`); }}>Löschen</ActionButton>
+              <button className={btnGhost} onClick={() => upd((c) => { c.draft = null; })}><X size={18} />Schließen</button>
+            </div>
+          )}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-3">
           <div>
@@ -175,11 +180,7 @@ export function LessonTab({ state, update, notify, course, pupils, tagsById, goT
 
       <section>
         <div className="flex flex-wrap items-center gap-2 mb-3 text-sm">
-          <span className="font-semibold text-slate-700">{pupils.length} Schüler</span>
-          <span className="rounded-full bg-emerald-50 text-emerald-800 px-2.5 py-1 tabular-nums">{counts.pos} positiv</span>
-          <span className="rounded-full bg-slate-100 text-slate-600 px-2.5 py-1 tabular-nums">{counts.neutral} neutral</span>
-          <span className="rounded-full bg-amber-50 text-amber-800 px-2.5 py-1 tabular-nums">{counts.neg} negativ</span>
-          <span className="rounded-full bg-slate-100 text-slate-500 px-2.5 py-1 tabular-nums">{counts.fehlt} fehlt</span>
+          <span className="text-slate-500 tabular-nums"><b className="font-semibold text-slate-700">{pupils.length} Schüler</b> · {counts.pos} positiv · {counts.neg} negativ · {counts.fehlt} fehlt</span>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <Segmented value={view} onChange={setView} options={[['liste', 'Liste'], ['sitzplan', 'Sitzplan']]} small />
@@ -222,16 +223,15 @@ export function LessonTab({ state, update, notify, course, pupils, tagsById, goT
               let p = 0, n = 0, f = 0;
               Object.values(l.entries).forEach((e) => { if (e.grade === '++' || e.grade === '+') p++; else if (e.grade === '-' || e.grade === '--') n++; else if (e.grade === 'fehlt') f++; });
               return (
-                <li key={l.id} className={`flex flex-wrap items-center gap-3 px-4 py-2.5 ${draft.id === l.id ? 'bg-sky-50' : ''}`}>
+                <li key={l.id}>
+                  <button onClick={() => editLesson(l)} className={`w-full text-left flex items-center gap-3 px-4 py-2.5 min-h-[56px] hover:bg-slate-50 ${draft.id === l.id ? 'bg-sky-50' : ''}`} aria-label={`Stunde vom ${L.fmtDate(l.date)} bearbeiten`}>
                   <div className="w-24 shrink-0"><div className="font-semibold tabular-nums">{L.fmtDate(l.date)}</div><div className="text-xs text-slate-400">{L.weekday(l.date)}</div></div>
                   <div className="flex-1 min-w-[140px]">
                     <div className="text-slate-700 truncate">{l.topic || <span className="text-slate-400">Ohne Thema</span>}</div>
                     <div className="text-xs text-slate-500 tabular-nums">{p} positiv · {n} negativ · {f} fehlt</div>
                   </div>
-                  <div className="flex gap-2">
-                    <button className={btnGhost} onClick={() => editLesson(l)} aria-label="Bearbeiten"><Pencil size={17} /><span className="hidden sm:inline">Bearbeiten</span></button>
-                    <ActionButton icon={<Trash2 size={17} />} onConfirm={() => { upd((c) => { c.lessons = c.lessons.filter((x) => x.id !== l.id); if (c.draft && c.draft.id === l.id) c.draft = null; }); notify('Stunde gelöscht'); }}><span className="sr-only">Löschen</span></ActionButton>
-                  </div>
+                  <ChevronRight size={18} className="text-slate-300 shrink-0" />
+                  </button>
                 </li>
               );
             })}
@@ -687,6 +687,8 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
   const dist = [1, 2, 3, 4, 5, 6].map((g) => rows.filter((x) => x.r.report != null && Math.round(x.r.report) === g).length);
   const maxDist = Math.max(1, ...dist);
   const [printing, setPrinting] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [weightOpen, setWeightOpen] = useState(false);
   const printList = () => {
     setPrinting(true);
     const done = () => { setPrinting(false); window.removeEventListener('afterprint', done); };
@@ -699,18 +701,20 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-semibold text-slate-900">Notenschluss &amp; Zeugnis-Vorschlag</h1>
-          <p className="text-slate-500 text-sm">Tippe auf einen Schüler, um alle Stunden und Noten zu sehen.</p>
+          <h1 className="font-display text-2xl font-semibold text-slate-900">Notenschluss</h1>
+          <p className="text-slate-500 text-sm">Zeugnis-Vorschlag für jeden Schüler. Antippen zeigt alle Stunden und Noten.</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button className={btnGhost} onClick={printList}><Printer size={18} />Elternsprechtag-Liste</button>
-          <button className={btnGhost} onClick={() => offer(csvName, L.buildCSV(sorted))}><FileSpreadsheet size={18} />CSV für Excel</button>
-        </div>
+        <button className={btnGhost} onClick={() => setExportOpen(true)}><Printer size={18} />Drucken &amp; Export</button>
       </div>
       {printing && createPortal(<ParentsSheet course={course} rows={[...rows].sort((a, b) => L.compareNames(a.pupil.name, b.pupil.name))} state={state} half={half} withKA={withKA} />, document.body)}
       {setHalf && <HalfSwitch course={course} half={half} setHalf={setHalf} />}
-      <section className={`${card} p-4 sm:p-5`}>
-        <h2 className="font-display text-lg font-semibold mb-2">So entsteht die Gesamtnote</h2>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
+        <span>Gesamtnote: {withKA ? `${shares.ka} % Klassenarbeiten · ${shares.lzk} % LZK · ${shares.st} % Stunden` : `${shares.lzk} % Tests · ${shares.st} % Stunden`}</span>
+        {!readOnly && <button className="text-sky-800 font-medium underline-offset-2 hover:underline min-h-[44px]" onClick={() => setWeightOpen(true)}>Gewichtung ändern</button>}
+      </div>
+      <Modal open={weightOpen} onClose={() => setWeightOpen(false)} title="Gewichtung in diesem Kurs" wide
+        footer={<div className="flex justify-between gap-2"><button className={btnGhost} onClick={() => { const d = L.defaultSettings(course.subject); setS('kaShare', d.kaShare); setS('lzkShare', d.lzkShare); }}>Lehrplan-Standard</button><button className={btnPrimary} onClick={() => setWeightOpen(false)}><Check size={18} />Fertig</button></div>}>
+        <p className="text-sm text-slate-500 mb-3">Neue Kurse bekommen automatisch die Werte aus dem Lehrplan (Mathe 60 % Klassenarbeiten, LZK 30 % der Mitarbeit; Physik Tests 20 %). Ändere sie hier nur, wenn dieser Kurs abweichen soll.</p>
         <div className="flex h-10 w-full overflow-hidden rounded-xl text-xs font-semibold" aria-label="Anteile an der Gesamtnote">
           {[[shares.ka, 'Klassenarbeiten', 'bg-sky-800 text-white'], [shares.lzk, 'LZK', 'bg-sky-400 text-white'], [shares.st, 'Stunden', 'bg-sky-100 text-sky-900']].filter(([v]) => v > 0).map(([v, t, cls]) => (
             <div key={t} className={`${cls} flex items-center justify-center px-1 min-w-0`} style={{ width: `${v}%` }}><span className="truncate">{v >= 20 ? `${t} ${v} %` : `${v} %`}</span></div>
@@ -722,10 +726,10 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
           <ShareSlider id="lzk-share" title={withKA ? '2. Innerhalb der Mitarbeit' : 'Innerhalb der Mitarbeit'} help="Teilt nur die Sonstige Mitarbeit auf: Lernzielkontrollen auf der einen Seite, deine Stundenbewertungen auf der anderen. Zusammen immer 100 % der Mitarbeit." left={withKA ? 'LZK' : 'Tests'} right="Stunden" value={settings.lzkShare} disabled={readOnly} onChange={(v) => setS('lzkShare', v)} />
         </div>
         <p className="mt-3 text-xs text-slate-500 leading-relaxed">Fehlt ein Teil (zum Beispiel noch keine LZK), zählen die anderen entsprechend mehr. Zeugnis-Vorschlag mit Tendenz: zum Beispiel 2,6 → 3+, 3,0 → 3, 3,4 → 3-. Laut Lehrplan zählt am Ende die Gesamtentwicklung, nicht nur der Rechenwert.</p>
-      </section>
+      </Modal>
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className={`${card} p-4`}><div className={label}>Kursschnitt</div><div className={`font-display text-3xl font-semibold tabular-nums ${gradeTone(classAvg)}`}>{L.fmtNum(classAvg)}</div></div>
-        <div className={`${card} p-4`}><div className={label}>Gefährdet<Help label="Was heißt gefährdet?">Der Gesamtschnitt entspricht 4- oder schlechter (ab 4,17).</Help></div><div className="font-display text-3xl font-semibold tabular-nums text-orange-700">{riskCount}</div></div>
+        <div className={`${card} p-4`}><div className={label}>Gefährdet<Help label="Was heißt gefährdet?">Der Gesamtschnitt entspricht 4- oder schlechter (ab 4,17).</Help></div><div className={`font-display text-3xl font-semibold tabular-nums ${riskCount ? 'text-orange-700' : 'text-slate-800'}`}>{riskCount}</div></div>
         <div className={`${card} p-4 col-span-2`}>
           <div className={label}>Verteilung Zeugnis-Vorschlag</div>
           <div className="flex items-end gap-2 h-[52px]">
@@ -742,14 +746,11 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="text-left text-xs uppercase tracking-wider text-slate-500 border-b border-slate-100">
-              <th className="px-4 py-3 font-semibold"><button className="inline-flex items-center gap-1 min-h-[32px] uppercase tracking-wider font-semibold" onClick={() => setSort(sort === 'name' ? 'total' : 'name')}>Schüler <span className="normal-case tracking-normal font-normal text-sky-700">({sort === 'name' ? 'A–Z' : 'nach Note'})</span></button></th>
-              <th className="px-3 py-3 font-semibold text-right">SoMi<Help label="Was heißt SoMi?">Sonstige Mitarbeit: aus deinen Stundenbewertungen (++ bis --) und den Lernzielkontrollen. Wie stark die LZK zählen, stellst du oben ein.</Help></th>
-              {withKA && <th className="px-3 py-3 font-semibold text-right">Schriftl.<Help label="Was heißt Schriftl.?">Schnitt der Klassenarbeiten, gewichtet mit dem Faktor der Arbeit.</Help></th>}
-              <th className="px-3 py-3 font-semibold text-right">Gesamt<Help label="Was heißt Gesamt?">Schriftlich und SoMi zusammen, im Verhältnis, das du oben einstellst. Fehlt ein Teil, zählt der andere allein.</Help></th>
+              <th className="px-4 py-3 font-semibold"><button className="inline-flex items-center gap-1 min-h-[32px] uppercase tracking-wider font-semibold whitespace-nowrap" onClick={() => setSort(sort === 'name' ? 'total' : 'name')}>Schüler <span className="normal-case tracking-normal font-normal text-sky-700">({sort === 'name' ? 'A–Z' : 'nach Note'})</span></button></th>
+              <th className="px-3 py-3 font-semibold text-right">Gesamt</th>
               <th className="px-3 py-3 font-semibold text-center">Zeugnis<Help label="Was heißt Zeugnis?">Vorschlag für die Zeugnisnote mit Tendenz, aus dem Gesamtschnitt gerundet (2,6 → 3+, 3,4 → 3-). Festgelegt wird sie unter „Kurs verwalten“ beim Halbjahreszeugnis oder Schuljahresabschluss.</Help></th>
-              <th className="px-3 py-3 font-semibold text-center">Gefehlt<Help label="Was heißt Gefehlt?">So oft war der Schüler in bewerteten Stunden nicht da. Orange: mindestens 3-mal und in jeder fünften Stunde oder öfter.</Help></th>
-              <th className="px-3 py-3 font-semibold text-center">Tendenz<Help label="Was heißt Tendenz?">Vergleicht die erste mit der zweiten Hälfte der Stundenbewertungen. Pfeil nach oben heißt: wird besser.</Help></th>
-              <th className="px-3 py-3 font-semibold">Beobachtungen</th>
+              <th className="px-3 py-3 font-semibold text-center">Tendenz</th>
+              <th className="w-8" />
             </tr>
           </thead>
           <tbody>
@@ -758,23 +759,14 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
                 <td className="px-4 py-2.5">
                   <div className="flex items-center gap-2 min-h-[32px]">
                     <span className="font-semibold text-slate-800 whitespace-nowrap">{pupil.name}</span>
-                    {r.risk && <span className="rounded-full bg-orange-100 text-orange-800 border border-orange-200 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">Gefährdet</span>}
+                    {r.risk && <span className="rounded-full bg-orange-100 text-orange-800 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">Gefährdet</span>}
+                    {r.absent && <span className="rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">oft gefehlt</span>}
                   </div>
-                  <div className="text-[11px] text-slate-400 tabular-nums">{r.lessonCount} Std. Ø {L.fmtNum(r.lessonAvg)} · LZK Ø {L.fmtNum(r.lzkAvg)}</div>
                 </td>
-                <td className={`px-3 py-2.5 text-right tabular-nums ${gradeTone(r.somi)}`}>{L.fmtNum(r.somi)}</td>
-                {withKA && <td className={`px-3 py-2.5 text-right tabular-nums ${gradeTone(r.kaAvg)}`}>{L.fmtNum(r.kaAvg)}</td>}
                 <td className={`px-3 py-2.5 text-right tabular-nums font-bold text-base ${gradeTone(r.total)}`}>{L.fmtNum(r.total)}</td>
                 <td className="px-3 py-2.5 text-center">{r.report != null ? <span className={`inline-flex h-9 min-w-[2.5rem] px-1.5 items-center justify-center rounded-xl border-2 font-display font-bold text-lg ${r.risk ? 'border-orange-300 bg-white text-orange-800' : 'border-slate-200 bg-white text-slate-800'}`}>{L.fmtGrade(r.report)}</span> : <span className="text-slate-300">–</span>}</td>
-                <td className={`px-3 py-2.5 text-center tabular-nums ${r.absent ? 'font-bold text-orange-700' : r.missing ? 'text-slate-700' : 'text-slate-300'}`}>{r.missing ? `${r.missing}×` : '–'}</td>
                 <td className="px-3 py-2.5 text-center"><TrendIcon trend={r.trend} /></td>
-                <td className="px-3 py-2.5">
-                  <div className="flex flex-wrap gap-1 min-w-[160px]">
-                    {r.tagList.slice(0, 3).map((t) => <TagPill key={t.tag.id} tag={t.tag} n={t.n} />)}
-                    {r.tagList.length > 3 && <span className="text-[11px] text-slate-400 self-center">+{r.tagList.length - 3}</span>}
-                    {r.tagList.length === 0 && <span className="text-slate-300">–</span>}
-                  </div>
-                </td>
+                <td className="pr-3 text-right"><ChevronRight size={18} className="text-slate-300 inline" /></td>
               </tr>
             ))}
           </tbody>
@@ -784,8 +776,14 @@ export function DashboardTab({ state, update, course, pupils, tagsById, offer, o
         <span className="inline-flex items-center gap-1"><TrendingUp size={14} className="text-emerald-700" />steigend</span>
         <span className="inline-flex items-center gap-1"><ArrowRight size={14} className="text-slate-400" />konstant</span>
         <span className="inline-flex items-center gap-1"><TrendingDown size={14} className="text-rose-600" />fallend</span>
-        <span>Tendenz: erste gegen zweite Hälfte der Stundenbewertungen. Gefährdet: 4- oder schlechter.</span>
+        <span>Tendenz: erste gegen zweite Hälfte der Stundenbewertungen. Gefährdet: 4- oder schlechter. Schüler antippen für SoMi, Klassenarbeiten, Fehlstunden und Beobachtungen.</span>
       </p>
+      <Modal open={exportOpen} onClose={() => setExportOpen(false)} title="Drucken & Export">
+        <div className="grid gap-2">
+          <button className={`${btnGhost} !justify-start`} onClick={() => { setExportOpen(false); printList(); }}><Printer size={18} />Elternsprechtag-Liste drucken oder als PDF</button>
+          <button className={`${btnGhost} !justify-start`} onClick={() => { setExportOpen(false); offer(csvName, L.buildCSV(sorted)); }}><FileSpreadsheet size={18} />Tabelle für Excel (CSV)</button>
+        </div>
+      </Modal>
       {detail && <StudentDetail pid={detail} onClose={() => setDetail(null)} rows={rows} course={course} tagsById={tagsById} openPupil={openPupil} half={half} />}
     </div>
   );
@@ -810,6 +808,7 @@ function StudentDetail({ pid, onClose, rows, course, tagsById, openPupil, half }
         <div className={`rounded-xl px-3 py-2 ${r.risk ? 'bg-orange-50' : 'bg-sky-50'}`}><div className="text-[11px] uppercase tracking-wider text-slate-500">Zeugnis</div><div className="font-display text-xl font-semibold text-slate-900 flex items-center gap-2">{r.report == null ? '–' : L.fmtGrade(r.report)}<TrendIcon trend={r.trend} /></div></div>
       </div>
       {r.risk && <p className="mt-2 text-sm text-orange-800 flex items-center gap-1.5"><AlertTriangle size={16} />Gefährdet: Der Schnitt entspricht 4- oder schlechter.</p>}
+      <p className="mt-2 text-sm text-slate-600">Gefehlt: {r.missing ? `${r.missing}× in ${r.lessonCount + r.missing} bewerteten Stunden` : 'nie'}{r.absent ? ' (oft)' : ''}</p>
       {r.tagList.length > 0 && <div className="mt-4"><div className={label}>Beobachtungen</div><div className="flex flex-wrap gap-1.5">{r.tagList.map((t) => <TagPill key={t.tag.id} tag={t.tag} n={t.n} />)}</div></div>}
       <div className="mt-5">
         <div className={label}>Alle Stunden und Noten</div>
@@ -966,9 +965,19 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
   const upd = useCourseUpdate(update, course);
   const [editing, setEditing] = useState(false);
   const [newName, setNewName] = useState('');
-  const [bulk, setBulk] = useState('');
-  const [pick, setPick] = useState('');
-  const pickList = L.sortByName(state.pupils).filter((p) => !course.studentIds.includes(p.id) && p.name.toLowerCase().includes(pick.trim().toLowerCase()));
+  const [sel, setSel] = useState(null);
+  const typedNames = newName.split(/\r?\n|;|\t/).map((x) => x.trim()).filter(Boolean);
+  const pick = typedNames.length === 1 ? typedNames[0].toLowerCase() : '';
+  const pickList = pick ? L.sortByName(state.pupils).filter((p) => !course.studentIds.includes(p.id) && p.name.toLowerCase().includes(pick)) : [];
+  const addTyped = () => {
+    const n = typedNames;
+    if (!n.length) return;
+    const known = new Set(state.pupils.map((p) => p.name.toLowerCase()));
+    update((s) => { const c = s.courses.find((x) => x.id === course.id); addNamesToCourse(s, c, n); });
+    const linked = n.filter((x) => known.has(x.toLowerCase())).length;
+    setNewName('');
+    notify(n.length === 1 ? (linked ? `${n[0]} hinzugefügt und mit vorhandener Akte verknüpft` : `${n[0]} hinzugefügt`) : `${n.length} Schüler hinzugefügt${linked ? `, ${linked} mit vorhandener Akte verknüpft` : ''}`);
+  };
   const [finalize, setFinalize] = useState(null);
   const [quarter, setQuarter] = useState(null);
   const [menu, setMenu] = useState(null);
@@ -1027,56 +1036,47 @@ export function CourseAdminTab({ state, update, notify, course, pupils, tagsById
 
         <section className={`${card} p-4 sm:p-5`}>
           <h2 className="font-display text-lg font-semibold mb-3">Schüler <span className="text-slate-400 font-normal tabular-nums">({pupils.length})</span></h2>
-          <ul className="divide-y divide-slate-100 mb-4 max-h-[340px] overflow-y-auto">
+          <ul className="divide-y divide-slate-100 mb-4">
             {pupils.map((p) => (
-              <li key={p.id} className="py-1.5 flex items-center gap-2">
-                <button className="flex-1 text-left min-h-[44px] font-medium hover:text-sky-800" onClick={() => openPupil(p.id)}>{p.name}</button>
-                {!ro && <ActionButton className={`${btnGhost} !text-sm`} icon={<UserMinus size={16} />} onConfirm={() => { upd((c) => { c.studentIds = c.studentIds.filter((x) => x !== p.id); if (c.draft) delete c.draft.entries[p.id]; }); notify(`${p.name} aus dem Kurs genommen. Die Akte bleibt.`); }}>Entfernen</ActionButton>}
+              <li key={p.id}>
+                <button className="w-full text-left min-h-[44px] py-1.5 flex items-center gap-2 font-medium hover:text-sky-800" onClick={() => setSel(sel === p.id ? null : p.id)} aria-expanded={sel === p.id}>
+                  <span className="flex-1 min-w-0 truncate">{p.name}</span><ChevronRight size={18} className={`text-slate-300 transition ${sel === p.id ? 'rotate-90' : ''}`} />
+                </button>
+                {sel === p.id && (
+                  <div className="flex flex-wrap gap-2 pb-2">
+                    <button className={`${btnGhost} !text-sm`} onClick={() => openPupil(p.id)}><FolderOpen size={16} />Akte öffnen</button>
+                    {!ro && <ActionButton className={`${btnGhost} !text-sm`} icon={<UserMinus size={16} />} onConfirm={() => { setSel(null); upd((c) => { c.studentIds = c.studentIds.filter((x) => x !== p.id); if (c.draft) delete c.draft.entries[p.id]; }); notify(`${p.name} aus dem Kurs genommen. Die Akte bleibt.`); }}>Aus dem Kurs nehmen</ActionButton>}
+                  </div>
+                )}
               </li>
             ))}
             {pupils.length === 0 && <li className="py-2 text-slate-500 text-sm">Noch keine Schüler.</li>}
           </ul>
           {!ro && (
-            <>
-              <label className={label} htmlFor="new-student">Neuer Schüler</label>
-              <form className="flex gap-2 mb-3" onSubmit={(e) => { e.preventDefault(); const nm = newName.trim(); const known = state.pupils.some((p) => p.name.toLowerCase() === nm.toLowerCase()); update((s) => { const c = s.courses.find((x) => x.id === course.id); addNamesToCourse(s, c, [nm]); }); setNewName(''); notify(known ? `${nm} hinzugefügt und mit vorhandener Akte verknüpft` : `${nm} hinzugefügt`); }}>
-                <input id="new-student" className={`${input} flex-1`} placeholder="Name oder Kürzel" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="Neuer Schüler" />
-                <button className={btnPrimary} type="submit" disabled={!newName.trim()}><Plus size={18} />Hinzufügen</button>
-              </form>
-              <label className={label} htmlFor="bulk-import">Liste einfügen (ein Name pro Zeile)</label>
-              <textarea id="bulk-import" rows={3} className={`${input} py-2`} placeholder={'Anna B.\nJonas K.\nLeyla T.'} value={bulk} onChange={(e) => setBulk(e.target.value)} />
-              <div className="flex justify-end mt-2 mb-4">
-                <button className={btnGhost} disabled={!bulk.trim()} onClick={() => {
-                  const names = bulk.split(/\r?\n|;|\t/);
-                  const known = new Set(state.pupils.map((p) => p.name.toLowerCase()));
-                  const n = names.map((x) => x.trim()).filter(Boolean);
-                  update((s) => { const c = s.courses.find((x) => x.id === course.id); addNamesToCourse(s, c, n); });
-                  const linked = n.filter((x) => known.has(x.toLowerCase())).length;
-                  setBulk('');
-                  notify(`${n.length} Namen übernommen${linked ? `, ${linked} mit vorhandener Akte verknüpft` : ''}`);
-                }}><Users size={18} />Liste importieren</button>
+            <form onSubmit={(e) => { e.preventDefault(); addTyped(); }}>
+              <label className={label} htmlFor="new-student">Schüler hinzufügen</label>
+              <div className="flex gap-2 items-start">
+                <textarea id="new-student" rows={Math.min(6, Math.max(1, typedNames.length))} className={`${input} flex-1 py-2.5 resize-none`} placeholder="Name oder Kürzel, auch mehrere Zeilen" value={newName}
+                  onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && typedNames.length <= 1) { e.preventDefault(); addTyped(); } }} />
+                <button className={btnPrimary} type="submit" disabled={!typedNames.length}><Plus size={18} />{typedNames.length > 1 ? `${typedNames.length} hinzufügen` : 'Hinzufügen'}</button>
               </div>
-              <div className="rounded-2xl bg-slate-50 p-3">
-                <label className={label} htmlFor="pick-pupil">Aus den Schülerakten hinzufügen</label>
-                <div className="relative">
-                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input id="pick-pupil" className={`${input} pl-9`} placeholder="Name eintippen, dann erscheinen Vorschläge" value={pick} onChange={(e) => setPick(e.target.value)} />
-                </div>
-                {pick.trim() && (pickList.length > 0 ? (
-                  <ul className="mt-2 divide-y divide-slate-100 max-h-[220px] overflow-y-auto rounded-xl bg-white border border-slate-100">
-                    {pickList.slice(0, 8).map((p) => {
-                      const last = state.courses.filter((c) => c.studentIds.includes(p.id)).sort((a, b) => (a.schoolYear < b.schoolYear ? 1 : -1))[0];
-                      return (
-                        <li key={p.id} className="flex items-center gap-2 px-3 py-1">
-                          <span className="flex-1 min-w-0"><span className="block font-medium truncate">{p.name}</span>{last && <span className="block text-xs text-slate-500 truncate">zuletzt {last.name} {last.subject} ({last.schoolYear})</span>}</span>
-                          <button className={`${btnGhost} !text-sm`} onClick={() => { upd((c) => { if (!c.studentIds.includes(p.id)) c.studentIds.push(p.id); }); notify(`${p.name} ist jetzt im Kurs`); }}><Plus size={16} />Hinzufügen</button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : <p className="text-sm text-slate-500 mt-2">Keine passende Akte. Leg das Kind oben als neuen Schüler an.</p>)}
-              </div>
-            </>
+              <p className="text-xs text-slate-500 mt-1.5">Eine Liste (ein Name pro Zeile) kannst du einfach einfügen. Kinder mit Akte werden automatisch verknüpft.</p>
+              {pickList.length > 0 && (
+                <ul className="mt-2 divide-y divide-slate-100 rounded-xl bg-white border border-slate-200">
+                  {pickList.slice(0, 6).map((p) => {
+                    const last = state.courses.filter((c) => c.studentIds.includes(p.id)).sort((x, y) => (x.schoolYear < y.schoolYear ? 1 : -1))[0];
+                    return (
+                      <li key={p.id}>
+                        <button type="button" className="w-full text-left flex items-center gap-2 px-3 py-1.5 min-h-[48px] hover:bg-slate-50" onClick={() => { upd((c) => { if (!c.studentIds.includes(p.id)) c.studentIds.push(p.id); }); setNewName(''); notify(`${p.name} ist jetzt im Kurs`); }}>
+                          <span className="flex-1 min-w-0"><span className="block font-medium truncate">{p.name}</span><span className="block text-xs text-slate-500 truncate">Vorhandene Akte{last ? ` · zuletzt ${last.name} ${last.subject} (${last.schoolYear})` : ''}</span></span>
+                          <Plus size={18} className="text-sky-800 shrink-0" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </form>
           )}
         </section>
       </div>
