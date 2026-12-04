@@ -11,7 +11,7 @@ import { createSync } from './sync.js';
 import * as D from './drive.js';
 import * as C from './crypto.js';
 import { CHIP, gradeTone, btn, btnPrimary, btnGhost, input, card, label, Logo, Modal, ConfirmButton, ActionButton, Help, TrendIcon, EmptyState, Segmented } from './ui.jsx';
-import { LessonTab, GradebookTab, DashboardTab, CourseAdminTab, CourseForm, CourseMenu, PlanModal, addNamesToCourse } from './course.jsx';
+import { LessonTab, GradebookTab, DashboardTab, CourseAdminTab, CourseForm, CourseMenu, addNamesToCourse } from './course.jsx';
 
 /* ---------- Plattform-Helfer ---------- */
 
@@ -321,7 +321,6 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
   const [creating, setCreating] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
   const [menuId, setMenuId] = useState(null);
-  const [planOpen, setPlanOpen] = useState(false);
   const menuCourse = menuId ? state.courses.find((c) => c.id === menuId) : null;
   const active = state.courses.filter((c) => !c.archived).sort(L.compareCourses);
   const archived = state.courses.filter((c) => c.archived).sort(L.compareCourses);
@@ -352,8 +351,6 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
         </div>
         <button className={btnPrimary} onClick={() => setCreating(true)}><Plus size={18} />Neuer Kurs</button>
       </div>
-
-      <TodayCard state={state} openCourse={openCourse} onPlan={() => setPlanOpen(true)} allSubjects={allSubjects} />
 
       {sync.mode === 'locked' && (
         <div className="rounded-2xl bg-white border border-amber-200 px-4 py-3 text-sm text-slate-700">
@@ -411,56 +408,12 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
         </section>
       )}
 
-      {planOpen && <PlanModal state={state} update={update} notify={notify} onClose={() => setPlanOpen(false)} />}
       {menuCourse && <CourseMenu state={state} update={update} notify={notify} course={menuCourse} tagsById={tagsById} onClose={() => setMenuId(null)} onOpen={() => openCourse(menuCourse.id)} />}
 
       <Modal open={creating} onClose={() => setCreating(false)} title="Neuer Kurs">
         {creating && <CourseForm isNew state={state} initial={{ id: null, name: '', subject: '', grade: null, schoolYear: L.currentSchoolYear() }} onCancel={() => setCreating(false)} onSave={create} />}
       </Modal>
     </div>
-  );
-}
-
-function TodayCard({ state, openCourse, onPlan, allSubjects }) {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => { const t = setInterval(() => setNow(new Date()), 60000); return () => clearInterval(t); }, []);
-  const active = state.courses.filter((c) => !c.archived);
-  if (!active.length) return null;
-  const hasPlan = active.some((c) => (c.schedule || []).length);
-  const day = now.getDay();
-  if (!hasPlan) {
-    return (
-      <div className="rounded-2xl bg-white border border-slate-200 px-4 py-3 text-sm text-slate-600 flex flex-wrap items-center gap-3">
-        <CalendarClock size={20} className="text-sky-700" />
-        <span className="flex-1 min-w-[200px]">Tipp: Trag deinen Stundenplan ein. Dann steht hier jeden Tag, welcher Kurs gerade dran ist.</span>
-        <button className={btnGhost} onClick={onPlan}>Stundenplan eintragen</button>
-      </div>
-    );
-  }
-  if (day === 0 || day === 6) return null;
-  const list = L.todaysLessons(state, now);
-  return (
-    <section className={`${card} p-4`}>
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <h2 className="font-display text-lg font-semibold flex items-center gap-2"><CalendarClock size={20} className="text-sky-700" />Heute, {L.WEEKDAYS_LONG[day]}</h2>
-        <button className="text-sm text-sky-800 font-medium min-h-[44px] px-2 rounded-lg hover:bg-sky-50" onClick={onPlan}>Stundenplan</button>
-      </div>
-      {list.length === 0 ? <p className="text-sm text-slate-500">Heute hast du laut Stundenplan keinen Unterricht in deinen Kursen.</p> : (
-        <ul className="divide-y divide-slate-100">
-          {list.map((x, i) => (
-            <li key={i} className={`flex items-center gap-3 py-2 ${x.past ? 'opacity-50' : ''}`}>
-              <span className="w-12 tabular-nums font-semibold text-slate-700">{x.time}</span>
-              <span className="h-9 min-w-[40px] px-2 rounded-xl flex items-center justify-center font-display font-bold text-white text-sm" style={{ background: subjectColor(x.course.subject, allSubjects) }}>{x.course.name}</span>
-              <span className="flex-1 min-w-0 truncate">{x.course.subject}
-                {x.now && <span className="ml-2 rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-xs font-semibold">jetzt</span>}
-                {x.next && <span className="ml-2 rounded-full bg-sky-100 text-sky-800 px-2 py-0.5 text-xs font-semibold">als Nächstes</span>}
-              </span>
-              <button className={x.now || x.next ? btnPrimary : btnGhost} onClick={() => openCourse(x.course.id)}><ClipboardCheck size={18} /><span className="hidden sm:inline">Stunde bewerten</span><span className="sm:hidden">Bewerten</span></button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   );
 }
 
