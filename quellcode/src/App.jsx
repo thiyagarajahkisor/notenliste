@@ -67,8 +67,7 @@ const subjectColor = (subject, all) => SUBJECT_COLORS[Math.max(0, all.indexOf(L.
 
 const MAIN_TABS = [
   { id: 'kurse', label: 'Kurse', icon: Layers },
-  { id: 'schueler', label: 'Schülerakte', short: 'Akten', icon: FolderOpen },
-  { id: 'einstufung', label: 'E/G-Kurszuweisung', short: 'E/G', icon: GraduationCap },
+  { id: 'schueler', label: 'Schüler', icon: FolderOpen },
   { id: 'einstellungen', label: 'Einstellungen', short: 'Mehr', icon: Settings },
 ];
 const COURSE_TABS = [
@@ -78,7 +77,7 @@ const COURSE_TABS = [
   { id: 'kurs', label: 'Kurs', long: 'Kurs verwalten', icon: SlidersHorizontal },
 ];
 const NAV0 = { main: 'kurse', courseId: null, tab: 'stunde' };
-const loadNav = () => { try { return JSON.parse(sessionStorage.getItem('notenliste.nav')) || NAV0; } catch (e) { return NAV0; } };
+const loadNav = () => { try { const n = JSON.parse(sessionStorage.getItem('notenliste.nav')) || NAV0; return n.main === 'einstufung' ? { ...n, main: 'schueler' } : n; } catch (e) { return NAV0; } };
 
 function App() {
   const [state, setState] = useState(() => L.loadLocal());
@@ -90,6 +89,8 @@ function App() {
   const [fallback, setFallback] = useState(null);
   const [sync, setSync] = useState({ mode: 'connecting', lastSync: null, error: null });
   const [pupilId, setPupilId] = useState(null);
+  const [welcome, setWelcome] = useState(() => { try { return !localStorage.getItem('lernkompass.welcome') && !!L.loadLocal().isDemo; } catch (e) { return false; } });
+  const closeWelcome = () => { try { localStorage.setItem('lernkompass.welcome', '1'); } catch (e) { /* egal */ } setWelcome(false); };
   const [pull, setPull] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const toastTimer = useRef();
@@ -241,7 +242,6 @@ function App() {
           <>
             {nav.main === 'kurse' && <HomeView {...ctx} openCourse={openCourse} goSettings={() => setActive('einstellungen')} />}
             {nav.main === 'schueler' && <PupilsView {...ctx} />}
-            {nav.main === 'einstufung' && <EGView {...ctx} />}
             {nav.main === 'einstellungen' && <SettingsView {...ctx} />}
           </>
         )}
@@ -270,6 +270,15 @@ function App() {
         </div>
       )}
 
+      <Modal open={welcome && state.isDemo && sync.mode !== 'synced'} onClose={closeWelcome} title="Willkommen beim Lernkompass">
+        <p className="text-slate-600 mb-4">Wie möchtest du starten? Deine Daten bleiben auf diesem Gerät, bis du dich selbst mit Google anmeldest.</p>
+        <div className="grid gap-2">
+          <button className={`${btnPrimary} !justify-start !py-3 text-left`} onClick={closeWelcome}><Layers size={18} className="shrink-0" /><span><b>Erst ausprobieren</b><span className="block text-xs font-normal opacity-80">Mit erfundenen Beispieldaten. Später unter Einstellungen leer starten.</span></span></button>
+          <button className={`${btnGhost} !justify-start !py-3 text-left`} onClick={() => { replaceAll(L.emptyState()); closeWelcome(); notify('Leer gestartet. Leg jetzt deinen ersten Kurs an.'); }}><Plus size={18} className="shrink-0" /><span><b>Leer starten</b><span className="block text-xs font-normal text-slate-500">Mit deinen eigenen Kursen.</span></span></button>
+          <button className={`${btnGhost} !justify-start !py-3 text-left`} onClick={() => { closeWelcome(); doRefresh(true); }}><LogIn size={18} className="shrink-0" /><span><b>Ich nutze den Lernkompass schon</b><span className="block text-xs font-normal text-slate-500">Mit Google anmelden und deine Daten von den anderen Geräten laden.</span></span></button>
+        </div>
+      </Modal>
+
       {pupilId && <PupilProfile {...ctx} pid={pupilId} onClose={() => setPupilId(null)} openCourse={(id) => { setPupilId(null); openCourse(id); }} />}
 
       <Modal open={!!fallback} onClose={() => setFallback(null)} title={fallback ? fallback.filename : ''}
@@ -287,21 +296,21 @@ function App() {
 function SyncBadge({ sync, refreshing, onRefresh, onSetup }) {
   const m = sync.mode;
   const map = {
-    synced: { icon: Cloud, text: sync.pending ? 'Änderungen warten …' : `Synchron · ${timeAgo(sync.lastSync)}`, cls: 'text-emerald-700' },
-    syncing: { icon: Loader2, text: 'Gleicht ab …', cls: 'text-sky-700', spin: true },
-    starting: { icon: Loader2, text: 'Startet …', cls: 'text-slate-500', spin: true },
+    synced: { icon: Cloud, text: sync.pending ? 'Änderungen warten …' : `Synchron · ${timeAgo(sync.lastSync)}`, cls: 'text-slate-400', quiet: !sync.pending },
+    syncing: { icon: Loader2, text: 'Gleicht ab …', cls: 'text-slate-400', spin: true, quiet: true },
+    starting: { icon: Loader2, text: 'Startet …', cls: 'text-slate-400', spin: true, quiet: true },
     expired: { icon: RefreshCw, text: sync.pending ? 'Nicht abgeglichen · tippen' : 'Tippen zum Abgleichen', cls: 'text-amber-700' },
-    offline: { icon: CloudOff, text: 'Offline, lokal gespeichert', cls: 'text-amber-700' },
+    offline: { icon: CloudOff, text: 'Offline, lokal gespeichert', cls: 'text-slate-400', quiet: true },
     error: { icon: CloudOff, text: sync.error || 'Abgleich fehlgeschlagen', cls: 'text-amber-700' },
     signedout: { icon: LogIn, text: 'Mit Google anmelden', cls: 'text-sky-800' },
-    noconfig: { icon: Smartphone, text: 'Nur dieses Gerät', cls: 'text-slate-500' },
+    noconfig: { icon: Smartphone, text: 'Nur dieses Gerät', cls: 'text-slate-400', quiet: true },
     locked: { icon: Lock, text: 'Passwort nötig', cls: 'text-amber-700' },
   }[m] || { icon: Cloud, text: '', cls: '' };
   const I = refreshing ? Loader2 : map.icon;
   return (
-    <button onClick={m === 'noconfig' || m === 'locked' ? onSetup : onRefresh} className={`flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl text-xs font-medium hover:bg-slate-100 ${map.cls}`} title="Mit Google Drive abgleichen (oder oben nach unten ziehen)">
-      <I size={16} className={refreshing || map.spin ? 'animate-spin' : ''} />
-      <span className="max-w-[180px] truncate">{map.text}</span>
+    <button onClick={m === 'noconfig' || m === 'locked' ? onSetup : onRefresh} className={`flex items-center gap-1.5 min-h-[44px] ${map.quiet ? 'w-11 justify-center' : 'px-3'} rounded-xl text-xs font-medium hover:bg-slate-100 ${map.cls}`} title={`${map.text} · Tippen zum Abgleichen`} aria-label={map.text}>
+      <I size={map.quiet ? 18 : 16} className={refreshing || map.spin ? 'animate-spin' : ''} />
+      {!map.quiet && <span className="max-w-[180px] truncate">{map.text}</span>}
     </button>
   );
 }
@@ -517,7 +526,18 @@ function CourseCardBody({ c, tagsById, color, onOpen, archived, state }) {
 
 /* ---------- Schüler: Akten und E/G-Einstufung ---------- */
 
-function PupilsView({ state, openPupil }) {
+function PupilsView(props) {
+  const hasMath = props.state.courses.some((c) => L.subjectKey(c.subject) === 'mathematik');
+  const [view, setView] = useState('akten');
+  return (
+    <div className="space-y-5">
+      {hasMath && <Segmented value={view} onChange={setView} options={[['akten', 'Schülerakten'], ['eg', 'E/G-Kurszuweisung']]} />}
+      {view === 'eg' && hasMath ? <EGView {...props} /> : <PupilFiles {...props} />}
+    </div>
+  );
+}
+
+function PupilFiles({ state, openPupil }) {
   const [q, setQ] = useState('');
   const list = L.sortByName(state.pupils).filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()));
   const searching = q.trim() !== '';
