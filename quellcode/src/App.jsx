@@ -547,17 +547,26 @@ function PupilRows({ state, list, openPupil, former, empty }) {
   );
 }
 
+const KA_COLOR = '#f59e0b';
+
 // Notenentwicklung: je Fach eine Linie durch die Zeugnisnoten, gestrichelt weiter zum aktuellen Schnitt
-function DevChart({ entries, live, subjects }) {
+function DevChart({ entries, live, subjects, kas = [] }) {
   const zAll = entries.filter((e) => e.kind === 'zeugnis' && e.grade && e.value != null);
   const lAll = live.filter((l) => l.grade);
-  const pts = [...zAll, ...lAll];
+  // Klassenarbeiten: Schnitt je Fach und Halbjahr (inklusive laufender KAs)
+  const kaGroups = {};
+  [...entries.filter((e) => e.kind === 'ka' && e.grade && e.value != null), ...kas.filter((e) => e.grade && e.value != null)].forEach((e) => {
+    const key = `${L.subjectKey(e.subject)}|${e.grade}|${Number(e.half) === 2 ? 2 : 1}`;
+    (kaGroups[key] = kaGroups[key] || { subject: e.subject, grade: Number(e.grade), half: Number(e.half) === 2 ? 2 : 1, vals: [] }).vals.push(e.value);
+  });
+  const kAll = Object.values(kaGroups).map((g) => ({ ...g, value: g.vals.reduce((a, b) => a + b, 0) / g.vals.length, n: g.vals.length }));
+  const pts = [...zAll, ...lAll, ...kAll];
   if (!pts.length) return null;
   const pk = (e) => Number(e.grade) * 2 + (Number(e.half) === 2 ? 1 : 0);
   const kMin = Math.min(...pts.map(pk)), kMax = Math.max(kMin + 1, ...pts.map(pk));
   const periods = [];
   for (let k = kMin; k <= kMax; k++) periods.push([Math.floor(k / 2), (k % 2) + 1]);
-  const W = 640, H = 230, padL = 30, padR = 24, padT = 22, padB = 34;
+  const W = 640, H = 250, padL = 30, padR = 24, padT = 22, padB = 40;
   const x = (e) => padL + ((pk(e) - kMin + 0.5) / periods.length) * (W - padL - padR);
   const y = (v) => padT + ((v - 1) / 5) * (H - padT - padB);
   const keys = [...new Set(pts.map((e) => L.subjectKey(e.subject)))];
@@ -582,8 +591,16 @@ function DevChart({ entries, live, subjects }) {
           const z = zAll.filter((e) => L.subjectKey(e.subject) === k).sort((a, b) => pk(a) - pk(b));
           const lv = lAll.filter((l) => L.subjectKey(l.subject) === k).sort((a, b) => pk(a) - pk(b));
           const last = z[z.length - 1];
+          const ka = kAll.filter((e) => L.subjectKey(e.subject) === k).sort((a, b) => pk(a) - pk(b));
           return (
             <g key={k}>
+              {ka.length > 1 && <polyline points={ka.map((e) => `${x(e)},${y(e.value)}`).join(' ')} fill="none" stroke={KA_COLOR} strokeWidth="2" strokeLinejoin="round" />}
+              {ka.map((e, i) => (
+                <g key={'k' + i}>
+                  <rect x={x(e) - 5} y={y(e.value) - 5} width="10" height="10" rx="2" fill={KA_COLOR}><title>Klassenarbeiten {L.periodLabel(e)}: Schnitt {L.fmtNum(e.value)} aus {e.n} {e.n === 1 ? 'Arbeit' : 'Arbeiten'}</title></rect>
+                  <text x={x(e)} y={y(e.value) + 20} textAnchor="middle" fontSize="11" fontWeight="600" fill="#b45309">{L.fmtNum(e.value, 1)}</text>
+                </g>
+              ))}
               {z.length > 1 && <polyline points={z.map((e) => `${x(e)},${y(e.value)}`).join(' ')} fill="none" stroke={col} strokeWidth="2.5" strokeLinejoin="round" />}
               {last && lv.map((l, i) => <line key={'d' + i} x1={x(last)} y1={y(last.value)} x2={x(l)} y2={y(l.value)} stroke={col} strokeWidth="2" strokeDasharray="5 5" />)}
               {z.map((e, i) => (
@@ -606,6 +623,7 @@ function DevChart({ entries, live, subjects }) {
         {keys.length > 1 && keys.map((k) => <span key={k} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: colOf(k) }} />{k.charAt(0).toUpperCase() + k.slice(1)}</span>)}
         <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-full border-2 border-slate-500 bg-white" />Zeugnisnote</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-slate-500" />aktueller Schnitt (noch kein Zeugnis)</span>
+        {kAll.length > 0 && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: KA_COLOR }} />Klassenarbeiten (Schnitt im Halbjahr)</span>}
         <span className="inline-flex items-center gap-1.5"><span className="w-4 border-t border-dashed border-slate-400" />Grenze 4</span>
       </div>
     </div>
@@ -613,7 +631,7 @@ function DevChart({ entries, live, subjects }) {
 }
 
 // Druckansicht: ein Schülerbogen auf A4 (über „Drucken“ auch als PDF speicherbar)
-function PupilSheet({ state, pupil, hist, live, activeCourses, allSubjects, tagsById }) {
+function PupilSheet({ state, pupil, hist, live, kas = [], activeCourses, allSubjects, tagsById }) {
   const trendTxt = { up: 'wird besser', flat: 'gleichbleibend', down: 'lässt nach' };
   const bySubject = {};
   hist.forEach((e) => { (bySubject[e.subject || '–'] = bySubject[e.subject || '–'] || []).push(e); });
@@ -644,7 +662,7 @@ function PupilSheet({ state, pupil, hist, live, activeCourses, allSubjects, tags
       {hist.length + live.length > 0 && (
         <div className="no-break mb-4">
           <div className="font-semibold text-base mb-1">Entwicklung über die Halbjahre</div>
-          <DevChart entries={hist} live={live} subjects={allSubjects} />
+          <DevChart entries={hist} live={live} kas={kas} subjects={allSubjects} />
         </div>
       )}
       {Object.entries(bySubject).map(([subject, list]) => (
@@ -736,12 +754,12 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
       {hist.length + live.length > 0 ? (
         <>
           <div className={label}>Entwicklung über die Halbjahre</div>
-          <DevChart entries={hist} live={live} subjects={allSubjects} />
+          <DevChart entries={hist} live={live} kas={liveRows.filter((e) => e.kind === 'ka')} subjects={allSubjects} />
         </>
       ) : <p className="text-sm text-slate-500 mb-3">Noch keine Zeugnis- oder KA-Noten in der Akte. Sie kommen beim Halbjahreszeugnis und beim Schuljahresabschluss dazu (im Kurs unter „Kurs verwalten“) oder über „Altdaten nachtragen“.</p>}
 
       {form && <EntryForm initial={form} onSave={saveEntry} onCancel={() => setForm(null)} />}
-      {printing && createPortal(<PupilSheet state={state} pupil={pupil} hist={hist} live={live} activeCourses={activeCourses} allSubjects={allSubjects} tagsById={tagsById} />, document.body)}
+      {printing && createPortal(<PupilSheet state={state} pupil={pupil} hist={hist} live={live} kas={liveRows.filter((e) => e.kind === 'ka')} activeCourses={activeCourses} allSubjects={allSubjects} tagsById={tagsById} />, document.body)}
 
       {Object.entries(bySubject).map(([subject, list]) => {
         const sorted = [...list].sort((a, b) => L.periodKey(a) - L.periodKey(b) || (a.kind === b.kind ? String(a.date || '').localeCompare(String(b.date || '')) : (KIND_ORDER[a.kind] ?? 1) - (KIND_ORDER[b.kind] ?? 1)));
