@@ -177,3 +177,48 @@ export function PupilBadges({ pupil, className = '' }) {
     </span>
   );
 }
+
+/* Handy-Tastaturen mit Ziffernblock haben kein „+“ (Android) bzw. weder „+“ noch „-“ (iPhone).
+   Solange ein Notenfeld (data-grade) den Fokus hat, erscheint deshalb über der Tastatur eine Leiste mit + und −. */
+export function GradeKeys() {
+  const [el, setEl] = useState(null);
+  const [bottom, setBottom] = useState(0);
+  useEffect(() => {
+    const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (!touch) return undefined;
+    const onIn = (e) => {
+      const t = e.target instanceof HTMLInputElement && e.target.dataset.grade != null && !e.target.disabled ? e.target : null;
+      setEl(t);
+      if (t) setTimeout(() => t.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350); // nicht hinter Leiste/Tastatur verstecken
+    };
+    const onOut = () => setTimeout(() => { const a = document.activeElement; if (!(a instanceof HTMLInputElement && a.dataset.grade != null)) setEl(null); }, 0);
+    document.addEventListener('focusin', onIn);
+    document.addEventListener('focusout', onOut);
+    return () => { document.removeEventListener('focusin', onIn); document.removeEventListener('focusout', onOut); };
+  }, []);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!el || !vv) { setBottom(0); return undefined; }
+    const place = () => setBottom(Math.max(0, window.innerHeight - vv.height - vv.offsetTop));
+    place();
+    vv.addEventListener('resize', place);
+    vv.addEventListener('scroll', place);
+    return () => { vv.removeEventListener('resize', place); vv.removeEventListener('scroll', place); };
+  }, [el]);
+  if (!el) return null;
+  const put = (sign) => {
+    const cur = el.value.trim().replace(/[+\-–]$/, '');
+    const next = /^[1-6]$/.test(cur) ? cur + sign : cur;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(el, next);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const key = 'min-h-[48px] flex-1 rounded-xl bg-white border border-slate-200 text-2xl font-semibold text-slate-800 active:bg-sky-100';
+  const keep = (e) => e.preventDefault(); // Fokus im Notenfeld lassen, Tastatur bleibt offen
+  return (
+    <div className="fixed inset-x-0 z-[60] border-t border-slate-200 bg-slate-100/95 px-3 py-2 flex gap-2" style={{ bottom }} onPointerDown={keep} onMouseDown={keep}>
+      <button type="button" className={key} aria-label="Plus" onClick={() => put('+')}>+</button>
+      <button type="button" className={key} aria-label="Minus" onClick={() => put('-')}>−</button>
+    </div>
+  );
+}

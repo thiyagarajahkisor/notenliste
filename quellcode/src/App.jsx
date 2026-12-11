@@ -10,7 +10,7 @@ import * as L from './logic.js';
 import { createSync } from './sync.js';
 import * as D from './drive.js';
 import * as C from './crypto.js';
-import { CHIP, gradeTone, btn, btnPrimary, btnGhost, input, card, label, Logo, Modal, ConfirmButton, ActionButton, Help, TrendIcon, EmptyState, Segmented, PupilBadges, FOERDER_AREAS } from './ui.jsx';
+import { CHIP, gradeTone, btn, btnPrimary, btnGhost, input, card, label, Logo, Modal, ConfirmButton, ActionButton, Help, TrendIcon, EmptyState, Segmented, PupilBadges, FOERDER_AREAS, GradeKeys } from './ui.jsx';
 import { DevChart, PupilSheet, SUBJECT_COLORS } from './sheet.jsx';
 import { LessonTab, GradebookTab, DashboardTab, CourseAdminTab, CourseForm, CourseMenu, addNamesToCourse } from './course.jsx';
 
@@ -795,7 +795,7 @@ function EntryForm({ initial, onSave, onCancel }) {
       </div>
       <div className="grid grid-cols-[1fr_100px] gap-2">
         {f.kind === 'ka' ? <div><label className={label} htmlFor="ef-title">Titel</label><input id="ef-title" className={input} placeholder="z. B. KA 2: Brüche" value={f.title || ''} onChange={(e) => setF({ ...f, title: e.target.value })} /></div> : <div />}
-        <div><label className={label} htmlFor="ef-value">Note</label><input id="ef-value" inputMode="decimal" className={`${input} text-center font-semibold`} value={val} onChange={(e) => setVal(e.target.value)} /></div>
+        <div><label className={label} htmlFor="ef-value">Note</label><input id="ef-value" inputMode="decimal" data-grade className={`${input} text-center font-semibold`} value={val} onChange={(e) => setVal(e.target.value)} /></div>
       </div>
       {err && <p className="text-sm text-rose-700">{err}</p>}
       <div className="flex justify-end gap-2"><button type="button" className={btnGhost} onClick={onCancel}>Abbrechen</button><button type="submit" className={btnPrimary}><Check size={18} />Speichern</button></div>
@@ -1260,4 +1260,4 @@ function SettingsView({ state, update, notify, offer, replaceAll, sync, doRefres
   );
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')).render(<><App /><GradeKeys /></>);
