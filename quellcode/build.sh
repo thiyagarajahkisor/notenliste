@@ -6,6 +6,9 @@ VERSION=$(date +%Y%m%d%H%M%S)
 npx esbuild src/App.jsx --bundle --minify --format=iife --jsx=automatic \
   --define:process.env.NODE_ENV='"production"' --define:__CLIENT_ID__="\"${CLIENT_ID:-}\"" \
   --outfile=dist/app.js --log-level=warning
+npx esbuild src/examPdf.js --bundle --minify --format=iife --global-name=LKPdf \
+  --external:html2canvas --external:dompurify --external:canvg --external:core-js \
+  --outfile=dist/pdf.js --log-level=warning
 npx tailwindcss -i src/input.css -o dist/app.css --minify 2>/dev/null
 sed -i "s/__VERSION__/$VERSION/" dist/sw.js
 cat > dist/index.html <<H
