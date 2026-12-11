@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Plus, Trash2, Pencil, Check, X, ChevronLeft, ChevronRight, History, Save, Users, BookOpen,
-  AlertTriangle, FileSpreadsheet, Printer, TrendingUp, TrendingDown, ArrowRight, Archive, ArchiveRestore, Lock, FolderOpen, UserMinus, Search,
+  AlertTriangle, FileSpreadsheet, FileDown, Printer, TrendingUp, TrendingDown, ArrowRight, Archive, ArchiveRestore, Lock, FolderOpen, UserMinus, Search,
 } from 'lucide-react';
 import * as L from './logic.js';
 import {
@@ -342,14 +342,28 @@ function parseDeficit(raw, max) {
   return pts < max ? pts : false;
 }
 
+// Punkte → Noten: Liste {g, min} von der besten Note abwärts (Defizitschwelle oder Notenschlüssel)
+function keySteps(maxNum, dz, prefs, course, date) {
+  const key = L.getKey(prefs, course, date);
+  const half = (v) => Math.ceil(v * 2 - 1e-9) / 2;
+  if (dz) return L.deficitSteps(maxNum, dz, key.tendency).map((st) => ({ g: st.g, min: half(st.from) }));
+  const out = [];
+  for (let pts = maxNum * 2; pts >= 0; pts--) { const g = L.gradeFromPoints(pts / 2, maxNum, key); if (!out.length || out[out.length - 1].g !== g) out.push({ g, min: pts / 2 }); else out[out.length - 1].min = pts / 2; }
+  return out;
+}
+// Ganze Noten mit Punktebereich (für Vorschau und PDF)
+function keyRanges(steps, max, fine) {
+  const whole = [];
+  steps.forEach((st) => { const g = Math.round(st.g); const w = whole.find((x) => x.g === g); if (w) w.min = Math.min(w.min, st.min); else whole.push({ g, min: st.min }); });
+  const list = fine ? steps : whole;
+  return list.map((st, i) => ({ ...st, to: i === 0 ? max : list[i - 1].min - 0.5 }));
+}
+
 // Übersicht Punkte → Noten: ganze Noten mit Punktebereich, Feinabstufung (+/-) aufklappbar
 function KeyPreview({ steps, max }) {
   const [fine, setFine] = useState(false);
   const num = (v) => String(v).replace('.', ',');
-  const withRange = (list) => list.map((st, i) => ({ ...st, to: i === 0 ? max : list[i - 1].min - 0.5 }));
-  const whole = [];
-  steps.forEach((st) => { const g = Math.round(st.g); const w = whole.find((x) => x.g === g); if (w) w.min = Math.min(w.min, st.min); else whole.push({ g, min: st.min }); });
-  const rows = withRange(fine ? steps : whole);
+  const rows = keyRanges(steps, max, fine);
   return (
     <div className="sm:max-w-md rounded-xl bg-slate-50 p-3">
       <div className="text-xs font-semibold text-slate-500 mb-1.5">So werden die Punkte zu Noten</div>
@@ -374,16 +388,7 @@ function ExamForm({ initial, onSave, onCancel, prefs, course }) {
   const maxNum = Number(String(f.maxPoints ?? '').replace(',', '.'));
   const maxOk = maxNum > 0;
   const dz = maxOk ? parseDeficit(f.deficit, maxNum) : null;
-  const preview = useMemo(() => {
-    if (!maxOk) return null;
-    const key = L.getKey(prefs, course, f.date);
-    const half = (v) => Math.ceil(v * 2 - 1e-9) / 2;
-    if (dz) return L.deficitSteps(maxNum, dz, key.tendency).map((st) => ({ g: st.g, min: half(st.from) }));
-    if (dz === false) return null;
-    const out = [];
-    for (let pts = maxNum * 2; pts >= 0; pts--) { const g = L.gradeFromPoints(pts / 2, maxNum, key); if (!out.length || out[out.length - 1].g !== g) out.push({ g, min: pts / 2 }); else out[out.length - 1].min = pts / 2; }
-    return out;
-  }, [maxOk, maxNum, dz, prefs, course, f.date]);
+  const preview = useMemo(() => (maxOk && dz !== false ? keySteps(maxNum, dz, prefs, course, f.date) : null), [maxOk, maxNum, dz, prefs, course, f.date]);
   const submit = (e) => {
     e.preventDefault();
     const w = Number(String(f.weight).replace(',', '.'));
@@ -471,6 +476,109 @@ function PointsCell({ points, grade, max, onCommit, id, disabled }) {
 }
 
 // Umschalter 1./2. Halbjahr, erst sichtbar, wenn das Halbjahreszeugnis gespeichert ist
+// Übersicht einer Klassenarbeit/LZK für die Klassenleitung (A4, druckt bzw. speichert als PDF)
+const examKind = (ex, course) => (ex.type === 'KA' ? 'Klassenarbeit' : L.hasKA(course) ? 'Lernzielkontrolle' : 'Test');
+function ExamSheet({ ex, course, pupils, state }) {
+  const sorted = L.sortByName(pupils);
+  const wrote = sorted.filter((p) => ex.grades[p.id] != null);
+  const missing = sorted.filter((p) => ex.grades[p.id] == null);
+  const vals = wrote.map((p) => ex.grades[p.id]);
+  const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  const cnt = L.gradeCounts(vals);
+  const n = vals.length;
+  const pct = (k) => (n ? Math.round((k / n) * 100) : 0);
+  const warn = ex.type === 'KA' && L.needsApproval(cnt);
+  const pts = ex.maxPoints > 0;
+  const num = (v) => String(v).replace('.', ',');
+  const ptsAvg = pts ? (() => { const v = wrote.map((p) => (ex.points || {})[p.id]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; })() : null;
+  const key = pts ? keyRanges(keySteps(ex.maxPoints, ex.deficit > 0 && ex.deficit < ex.maxPoints ? ex.deficit : null, state.prefs, course, ex.date), ex.maxPoints, false) : null;
+  const maxCnt = Math.max(1, ...cnt);
+  const half = Math.ceil(wrote.length / 2);
+  const cols = wrote.length > 16 ? [wrote.slice(0, half), wrote.slice(half)] : [wrote];
+  const th = 'p-1.5 text-left font-semibold border-b-2 border-slate-400';
+  return (
+    <div className="print-sheet" style={{ fontSize: '10pt' }}>
+      <div className="flex items-center gap-3 border-b border-slate-300 pb-2 mb-4">
+        <img src="icons/logo.png" alt="" style={{ width: 44, height: 44 }} />
+        <div className="flex-1">
+          <div className="text-lg font-semibold">{examKind(ex, course)}: {ex.title}</div>
+          <div className="text-xs text-slate-600">{course.name} {course.subject}{course.grade ? ` · Klasse ${course.grade}` : ''}{course.schoolYear ? ` · ${course.schoolYear}` : ''} · geschrieben am {L.fmtDate(ex.date)}</div>
+        </div>
+        <div className="text-xs text-slate-500 text-right">Stand<br />{L.fmtDate(L.todayISO())}</div>
+      </div>
+
+      <div className="grid grid-cols-4 gap-2 mb-4 no-break">
+        {[
+          ['Mitgeschrieben', `${n} von ${pupils.length}`],
+          ['Schnitt', avg == null ? '–' : L.fmtNum(avg)],
+          ['Note 5 und 6', `${cnt[4] + cnt[5]} (${pct(cnt[4] + cnt[5])} %)`],
+          pts ? ['Punkte im Schnitt', ptsAvg == null ? '–' : `${L.fmtNum(ptsAvg, 1)} von ${num(ex.maxPoints)}`] : ['Gewichtung', ex.weight === 2 ? 'doppelt' : ex.weight === 0.5 ? 'halb' : ex.weight === 1 ? 'normal' : `×${L.fmtNum(ex.weight, 1)}`],
+        ].map(([t, v]) => (
+          <div key={t} className="rounded-lg border border-slate-300 p-2">
+            <div className="text-[8pt] uppercase tracking-wider text-slate-500">{t}</div>
+            <div className="text-base font-semibold tabular-nums">{v}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="no-break mb-4">
+        <div className="font-semibold mb-1">Notenspiegel</div>
+        <table className="w-full border-collapse text-center tabular-nums" style={{ tableLayout: 'fixed' }}>
+          <thead><tr className="border-b-2 border-slate-400">
+            <th className="p-1.5 text-left w-24">Note</th>
+            {['1 sehr gut', '2 gut', '3 befriedigend', '4 ausreichend', '5 mangelhaft', '6 ungenügend'].map((t) => <th key={t} className="p-1.5 font-semibold text-[9pt]">{t}</th>)}
+          </tr></thead>
+          <tbody>
+            <tr className="border-b border-slate-300 align-bottom">
+              <td />
+              {cnt.map((k, i) => <td key={i} className="px-3 pt-2" style={{ height: '22mm', verticalAlign: 'bottom' }}><div style={{ height: `${(k / maxCnt) * 18}mm`, background: i >= 4 ? '#fdba74' : '#7dd3fc', borderRadius: '2px 2px 0 0' }} /></td>)}
+            </tr>
+            <tr className="border-b border-slate-300"><td className="p-1.5 text-left">Anzahl</td>{cnt.map((k, i) => <td key={i} className="p-1.5 font-semibold text-base">{k}</td>)}</tr>
+            <tr><td className="p-1.5 text-left">Anteil</td>{cnt.map((k, i) => <td key={i} className="p-1.5 text-slate-600">{pct(k)} %</td>)}</tr>
+          </tbody>
+        </table>
+        {warn && <div className="mt-2 rounded-lg border border-orange-400 bg-orange-50 p-2 text-[9.5pt]">Mehr als ein Drittel der Arbeiten ist mangelhaft oder ungenügend. Die Schulleitung muss der Wertung zustimmen.<div className="mt-3">Zustimmung Schulleitung: ______________________________ &nbsp; Datum: ______________</div></div>}
+      </div>
+
+      <div className="font-semibold mb-1">Ergebnisse</div>
+      <div className="flex gap-6 mb-3 items-start">
+        {cols.map((list, ci) => (
+          <table key={ci} className="flex-1 border-collapse">
+            <thead><tr><th className={th}>Schüler</th>{pts && <th className={`${th} text-right`}>Punkte</th>}<th className={`${th} text-center`}>Note</th></tr></thead>
+            <tbody>
+              {list.map((p) => (
+                <tr key={p.id} className="border-b border-slate-200 no-break">
+                  <td className="p-1">{p.name}</td>
+                  {pts && <td className="p-1 text-right tabular-nums">{(ex.points || {})[p.id] == null ? '–' : num(ex.points[p.id])}</td>}
+                  <td className={`p-1 text-center font-semibold ${ex.grades[p.id] >= 4.5 ? 'text-orange-700' : ''}`}>{L.fmtGrade(ex.grades[p.id])}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ))}
+      </div>
+      {missing.length > 0 && <p className="mb-3 no-break"><b>Nicht mitgeschrieben ({missing.length}):</b> {missing.map((p) => p.name).join(', ')}</p>}
+
+      {key && (
+        <div className="no-break mb-3">
+          <div className="font-semibold mb-1">Notenschlüssel{ex.deficit > 0 && ex.deficit < ex.maxPoints ? ` (Defizitschwelle ${num(ex.deficit)} Punkte)` : ''}</div>
+          <table className="w-full border-collapse text-center tabular-nums" style={{ tableLayout: 'fixed' }}>
+            <tbody>
+              <tr className="border-b border-slate-300">{key.map((r) => <td key={r.g} className="p-1 font-semibold">{L.fmtGrade(r.g)}</td>)}</tr>
+              <tr>{key.map((r) => <td key={r.g} className="p-1 text-[9pt]">{r.to < r.min ? '–' : r.min === r.to ? `${num(r.min)} P.` : `${num(r.min)}–${num(r.to)} P.`}</td>)}</tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="mt-8 flex gap-10 text-[9pt] text-slate-600 no-break">
+        <div className="flex-1 border-t border-slate-400 pt-1">Datum, Unterschrift Fachlehrkraft</div>
+        <div className="flex-1 border-t border-slate-400 pt-1">Kenntnisnahme Klassenleitung</div>
+      </div>
+    </div>
+  );
+}
+
 export function HalfSwitch({ course, half, setHalf }) {
   if (!(course.finalized && course.finalized[1])) return null;
   return (
@@ -483,7 +591,17 @@ export function HalfSwitch({ course, half, setHalf }) {
 
 export function GradebookTab({ state, update, notify, course, pupils, readOnly, half = L.courseHalf(course), setHalf }) {
   const [form, setForm] = useState(null);
+  const [printEx, setPrintEx] = useState(null);
   const upd = useCourseUpdate(update, course);
+  const printExam = (ex) => {
+    setPrintEx(ex);
+    const old = document.title;
+    // Dateiname beim Speichern als PDF
+    document.title = `${examKind(ex, course)} ${ex.title} ${course.name} ${course.subject || ''}`.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
+    const done = () => { setPrintEx(null); document.title = old; window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => window.print(), 150);
+  };
   const exams = [...L.inHalf(course.exams, half)].sort((a, b) => (a.type === b.type ? (a.date < b.date ? -1 : 1) : a.type === 'KA' ? -1 : 1));
   const saveExam = (ex) => {
     upd((c) => {
@@ -507,6 +625,7 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly, 
         </div>
         {!form && !readOnly && <button className={btnPrimary} onClick={() => setForm({ id: null, title: '', type: L.hasKA(course) ? 'KA' : 'LZK', date: L.todayISO(), weight: 1 })}><Plus size={18} />Neue Prüfung</button>}
       </div>
+      {printEx && createPortal(<ExamSheet ex={printEx} course={course} pupils={pupils} state={state} />, document.body)}
       {setHalf && <HalfSwitch course={course} half={half} setHalf={(h) => { setForm(null); setHalf(h); }} />}
       {form && <ExamForm initial={form} prefs={state.prefs} course={course} onSave={saveExam} onCancel={() => setForm(null)} />}
       {exams.length === 0 && !form ? (
@@ -524,12 +643,11 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly, 
                       <span className="text-xs text-slate-400 tabular-nums">{L.fmtDateShort(ex.date)}{ex.weight === 2 ? ' · zählt doppelt' : ex.weight === 0.5 ? ' · zählt halb' : ex.weight !== 1 ? ` · ×${L.fmtNum(ex.weight, 1)}` : ''}{ex.maxPoints > 0 ? ` · ${String(ex.maxPoints).replace('.', ',')} P.` : ''}{ex.deficit > 0 ? ` · DS ${String(ex.deficit).replace('.', ',')}` : ''}</span>
                     </div>
                     <div className="font-semibold text-slate-800 leading-snug line-clamp-2">{ex.title}</div>
-                    {!readOnly && (
-                      <div className="flex gap-1 mt-1">
-                        <button className="h-9 w-9 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => setForm({ ...ex })} aria-label={`${ex.title} bearbeiten`}><Pencil size={16} /></button>
-                        <ActionButton className="h-9 w-9 rounded-lg flex items-center justify-center text-slate-400 hover:bg-rose-50 hover:text-rose-600" icon={<Trash2 size={16} />} onConfirm={() => { upd((c) => { c.exams = c.exams.filter((x) => x.id !== ex.id); }); notify('Prüfung gelöscht'); }}><span className="sr-only">Löschen</span></ActionButton>
-                      </div>
-                    )}
+                    <div className="flex gap-1 mt-1">
+                      {!readOnly && <button className="h-9 w-9 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => setForm({ ...ex })} aria-label={`${ex.title} bearbeiten`}><Pencil size={16} /></button>}
+                      {!readOnly && <ActionButton className="h-9 w-9 rounded-lg flex items-center justify-center text-slate-400 hover:bg-rose-50 hover:text-rose-600" icon={<Trash2 size={16} />} onConfirm={() => { upd((c) => { c.exams = c.exams.filter((x) => x.id !== ex.id); }); notify('Prüfung gelöscht'); }}><span className="sr-only">Löschen</span></ActionButton>}
+                      {pupils.some((p) => ex.grades[p.id] != null) && <button className="h-9 rounded-lg px-2 flex items-center gap-1 text-xs font-semibold text-sky-800 hover:bg-sky-50" onClick={() => printExam(ex)} title="Übersicht für die Klassenleitung drucken oder als PDF speichern" aria-label={`Übersicht ${ex.title} als PDF`}><FileDown size={16} />PDF</button>}
+                    </div>
                   </th>
                 ))}
                 <th className="w-full" aria-hidden="true" />
