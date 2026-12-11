@@ -315,7 +315,7 @@ function GradeCell({ value, onCommit, id, disabled, label }) {
     setText(r.value == null ? '' : L.fmtGrade(r.value));
   };
   return (
-    <input id={id} aria-label={label} inputMode="decimal" autoComplete="off" value={text} placeholder="–" disabled={disabled}
+    <input id={id} aria-label={label} inputMode="decimal" data-grade autoComplete="off" value={text} placeholder="–" disabled={disabled}
       onChange={(e) => { setText(e.target.value); setBad(false); }} onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
