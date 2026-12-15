@@ -158,6 +158,21 @@ function App() {
     }).finally(() => setRefreshing(false));
   }, [notify]);
 
+  // Angemeldet bleiben: Google gibt der App ohne eigenen Server nur einen Zugang für 1 Stunde.
+  // Ist er abgelaufen, holt der erste Klick ihn still neu (Google-Fenster öffnet und schließt sich selbst).
+  useEffect(() => {
+    let last = 0;
+    const onClick = () => {
+      const s = syncRef.current;
+      if (!s || !D.wasSignedIn() || D.hasValidToken()) return;
+      if (!['expired', 'synced', 'error'].includes(s.status.mode) || Date.now() - last < 120000) return;
+      last = Date.now();
+      s.refresh(false);
+    };
+    window.addEventListener('click', onClick, true);
+    return () => window.removeEventListener('click', onClick, true);
+  }, []);
+
   // Pull-to-Refresh: am Seitenanfang nach unten ziehen
   useEffect(() => {
     let y0 = null, dist = 0;
