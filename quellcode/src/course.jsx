@@ -629,7 +629,7 @@ export function GradebookTab({ state, update, notify, course, pupils, readOnly, 
                     <div className="flex gap-1 mt-1">
                       {!readOnly && <button className="h-9 w-9 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => setForm({ ...ex })} aria-label={`${ex.title} bearbeiten`}><Pencil size={16} /></button>}
                       {!readOnly && <ActionButton className="h-9 w-9 rounded-lg flex items-center justify-center text-slate-400 hover:bg-rose-50 hover:text-rose-600" icon={<Trash2 size={16} />} onConfirm={() => { upd((c) => { c.exams = c.exams.filter((x) => x.id !== ex.id); }); notify('Prüfung gelöscht'); }}><span className="sr-only">Löschen</span></ActionButton>}
-                      {pupils.some((p) => ex.grades[p.id] != null) && <button className="h-9 rounded-lg px-2 flex items-center gap-1 text-xs font-semibold text-sky-800 hover:bg-sky-50" onClick={() => setPdfEx(ex)} title="Übersicht für die Klassenleitung als PDF speichern oder mailen" aria-label={`Übersicht ${ex.title} als PDF`}><FileDown size={16} />PDF</button>}
+                      <button className="h-9 rounded-lg px-2 flex items-center gap-1 text-xs font-semibold text-sky-800 hover:bg-sky-50" onClick={() => (pupils.some((p) => ex.grades[p.id] != null) ? setPdfEx(ex) : notify('Trag zuerst Noten ein. Dann gibt es hier die Übersicht als PDF.', 'info'))} title="Übersicht für die Klassenleitung als PDF speichern oder mailen" aria-label={`Übersicht ${ex.title} als PDF`}><FileDown size={16} />PDF</button>
                     </div>
                   </th>
                 ))}
