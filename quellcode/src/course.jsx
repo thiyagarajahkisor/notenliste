@@ -249,6 +249,25 @@ export function LessonTab({ state, update, notify, course, pupils, tagsById, goT
   );
 }
 
+// Art des Fehlens: entschuldigt (ohne Wertung), unentschuldigt (zählt als 6), Schulveranstaltung (keine Fehlzeit)
+export function AbsenceChoice({ value, onChange, compact }) {
+  const tone = { e: 'bg-slate-600 text-white border-slate-600', u: 'bg-rose-600 text-white border-rose-600', s: 'bg-sky-700 text-white border-sky-700' };
+  return (
+    <div className={compact ? '' : 'mt-3'}>
+      {!compact && <div className={label}>Fehlt</div>}
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Art des Fehlens">
+        {L.ABSENCE_TYPES.map(([k, t]) => (
+          <button key={k} type="button" aria-pressed={value === k} onClick={() => value !== k && onChange(k)}
+            className={`min-h-[40px] px-3 rounded-full border text-sm font-medium transition ${value === k ? tone[k] : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'}`}>
+            {value === k && <Check size={14} className="inline -mt-0.5 mr-1" />}{t}
+          </button>
+        ))}
+      </div>
+      {!compact && <p className="mt-1.5 text-xs text-slate-500">{value === 'u' ? 'Zählt in der Mitarbeit als ungenügend (6).' : value === 's' ? 'Keine Fehlzeit, ohne Wertung.' : 'Ohne Wertung.'}</p>}
+    </div>
+  );
+}
+
 function GradeSheet({ student, entry, tags, onClose, onChange, onPrev, onNext, pos }) {
   return (
     <Modal open onClose={onClose} title={<span className="flex items-baseline gap-2">{student.name}<span className="text-sm font-normal text-slate-400 tabular-nums">{pos}</span></span>}
@@ -271,6 +290,7 @@ function GradeSheet({ student, entry, tags, onClose, onChange, onPrev, onNext, p
           );
         })}
       </div>
+      {entry.grade === 'fehlt' && <AbsenceChoice value={L.absenceOf(entry)} onChange={(a) => onChange((e) => { e.absence = a; })} />}
       <div className="mt-5 space-y-3">
         {['pos', 'orga', 'stoer'].map((cat) => {
           const list = tags.filter((t) => t.cat === cat);
@@ -712,7 +732,7 @@ function ParentsSheet({ course, rows, state, half, withKA }) {
               <th />{quarters && <th />}
               {withKA && <th colSpan={ka.length + 1} className="p-1 text-center border-l border-slate-300">Klassenarbeiten</th>}
               {lzk.length > 0 && <th colSpan={lzk.length} className="p-1 text-center border-l border-slate-300">{withKA ? 'Lernzielkontrollen' : 'Tests'}</th>}
-              <th colSpan={5} />
+              <th colSpan={6} />
             </tr>
           )}
           <tr className="text-left border-b-2 border-slate-400 align-bottom">
@@ -724,6 +744,7 @@ function ParentsSheet({ course, rows, state, half, withKA }) {
             <th className="p-1 text-center border-l border-slate-300">SoMi</th>
             <th className="p-1 text-center">Gesamt</th>
             <th className="p-1 text-center">Gefehlt</th>
+            <th className="p-1 text-center">Zu spät</th>
             <th className="p-1">Beobachtungen</th>
             <th className="p-1" style={{ width: '22%' }}>Notizen</th>
           </tr>
@@ -740,7 +761,8 @@ function ParentsSheet({ course, rows, state, half, withKA }) {
                 {lzk.map((x) => <td key={x.id} className={cell}>{x.grades[pupil.id] == null ? '–' : L.fmtGrade(x.grades[pupil.id])}</td>)}
                 <td className="p-1 text-center border-l border-slate-300">{tg(r.somi)}</td>
                 <td className="p-1 text-center font-semibold">{r.report == null ? '–' : L.fmtGrade(r.report)}</td>
-                <td className="p-1 text-center">{r.missing ? `${r.missing}×` : '–'}</td>
+                <td className="p-1 text-center">{r.missing ? `${r.missing}×` : '–'}{r.unexcused ? <div className="text-[7pt]">davon {r.unexcused} unent.</div> : null}</td>
+                <td className="p-1 text-center">{r.late ? `${r.late}×` : '–'}</td>
                 <td className="p-1">{r.tagList.slice(0, 4).map((t) => `${t.tag.label} (${t.n}×)`).join(', ') || '–'}</td>
                 <td className="p-1" style={{ height: '13mm' }} />
               </tr>
@@ -908,7 +930,7 @@ function StudentDetail({ pid, onClose, rows, course, tagsById, openPupil, half }
         <div className={`rounded-xl px-3 py-2 ${r.risk ? 'bg-orange-50' : 'bg-sky-50'}`}><div className="text-[11px] uppercase tracking-wider text-slate-500">Zeugnis</div><div className="font-display text-xl font-semibold text-slate-900 flex items-center gap-2">{r.report == null ? '–' : L.fmtGrade(r.report)}<TrendIcon trend={r.trend} /></div></div>
       </div>
       {r.risk && <p className="mt-2 text-sm text-orange-800 flex items-center gap-1.5"><AlertTriangle size={16} />Gefährdet: Der Schnitt entspricht 4- oder schlechter.</p>}
-      <p className="mt-2 text-sm text-slate-600">Gefehlt: {r.missing ? `${r.missing}× in ${r.lessonCount + r.missing} bewerteten Stunden` : 'nie'}{r.absent ? ' (oft)' : ''}</p>
+      <p className="mt-2 text-sm text-slate-600">Gefehlt: {r.missing ? `${r.missing}× in ${r.lessonCount + r.missing - r.unexcused} Stunden${r.unexcused ? `, davon ${r.unexcused}× unentschuldigt (zählt 6)` : ''}` : 'nie'}{r.absent ? ' (oft)' : ''} · Zu spät: {r.late ? `${r.late}×` : 'nie'}</p>
       {r.tagList.length > 0 && <div className="mt-4"><div className={label}>Beobachtungen</div><div className="flex flex-wrap gap-1.5">{r.tagList.map((t) => <TagPill key={t.tag.id} tag={t.tag} n={t.n} />)}</div></div>}
       <div className="mt-5">
         <div className={label}>Alle Stunden und Noten</div>
@@ -922,7 +944,7 @@ function StudentDetail({ pid, onClose, rows, course, tagsById, openPupil, half }
                 <div className="flex items-start gap-3 mt-0.5">
                   <span className={`h-9 min-w-[36px] px-1 shrink-0 rounded-lg border flex items-center justify-center font-mono font-bold ${it.e.grade === 'fehlt' ? 'text-[11px]' : ''} ${LESSON_STYLE[it.e.grade]}`}>{it.e.grade}</span>
                   <div className="min-w-0">
-                    <div className="text-slate-700">{it.l.topic || 'Unterrichtsstunde'}</div>
+                    <div className="text-slate-700">{it.l.topic || 'Unterrichtsstunde'}{it.e.grade === 'fehlt' && <span className={`ml-2 text-xs ${L.isUnexcused(it.e) ? 'text-rose-700 font-semibold' : 'text-slate-500'}`}>{L.ABSENCE_TYPES.find(([k]) => k === L.absenceOf(it.e))[1]}</span>}</div>
                     {(it.e.tags.length > 0 || it.e.note) && (
                       <div className="mt-1 flex flex-wrap gap-1 items-center">
                         {it.e.tags.filter((t) => tagsById[t]).map((t) => <TagPill key={t} tag={tagsById[t]} />)}
