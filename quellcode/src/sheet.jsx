@@ -142,6 +142,7 @@ export function PupilSheet({ state, pupil, tagsById, last = true }) {
         const notes = lessons.filter((l) => l.entries[pupil.id].note).slice(-6).reverse();
         const byCat = CAT.map(([cat, title, col]) => [title, col, r.tagList.filter((t) => t.tag.cat === cat)]).filter(([, , l]) => l.length);
         const exams = L.inHalf(c.exams, half).filter((x) => x.grades && x.grades[pupil.id] != null).sort((a, b) => (a.date < b.date ? -1 : 1));
+        const att = L.attendance(c, pupil.id);
         return (
           <div key={c.id} style={{ marginBottom: '4mm' }}>
             <div className="no-break" style={{ marginBottom: '4mm' }}>
@@ -153,7 +154,14 @@ export function PupilSheet({ state, pupil, tagsById, last = true }) {
                 <Tile k="Sonstige Mitarbeit" v={L.fmtNum(r.somi)} />
                 <Tile k="Tendenz Mitarbeit" v={r.trend ? TREND_TXT[r.trend] : '–'} />
               </div>
-              {(r.risk || r.missing > 0) && <div style={{ marginTop: '1.5mm', fontSize: '9pt', color: '#475569' }}>{r.risk && <b style={{ color: '#c2410c' }}>Versetzung in diesem Fach gefährdet (Schnitt 4- oder schlechter). </b>}{r.missing > 0 && `Gefehlt in ${r.missing} von ${r.lessonCount + r.missing} bewerteten Stunden.`}</div>}
+              {r.risk && <div style={{ marginTop: '1.5mm', fontSize: '9pt' }}><b style={{ color: '#c2410c' }}>Versetzung in diesem Fach gefährdet (Schnitt 4- oder schlechter).</b></div>}
+              {att.total > 0 && (
+                <div style={{ marginTop: '1.5mm', fontSize: '9pt' }}>
+                  <b>Fehlzeiten im Schuljahr ({att.total} Stunden): </b>
+                  {att.absent.length ? `gefehlt ${att.absent.length}× (${L.fmtDates(att.absent)})` : 'nie gefehlt'}
+                  {att.late.length ? ` · zu spät ${att.late.length}× (${L.fmtDates(att.late)})` : ' · nie zu spät'}
+                </div>
+              )}
               {exams.length > 0 && <div style={{ marginTop: '1.5mm', fontSize: '9pt' }}><b>Noten in diesem Halbjahr: </b>{exams.map((x) => `${x.title || x.type} ${L.fmtGrade(x.grades[pupil.id])}`).join(' · ')}</div>}
             </div>
 

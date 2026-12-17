@@ -436,12 +436,13 @@ export function computeStudent(pid, course, tagsById, half = courseHalf(course))
   const exams = inHalf(course.exams, half);
   const sorted = [...inHalf(course.lessons, half)].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const lessonVals = [];
-  let missing = 0;
+  let missing = 0, late = 0;
   const tagCount = {};
   sorted.forEach((l) => {
     const e = l.entries[pid];
     if (!e) return;
     if (e.grade === 'fehlt') missing++;
+    if (isLate(e)) late++;
     const v = GRADE_VALUE[e.grade];
     if (v != null) lessonVals.push(v);
     (e.tags || []).forEach((t) => { if (tagsById[t]) tagCount[t] = (tagCount[t] || 0) + 1; });
@@ -461,7 +462,7 @@ export function computeStudent(pid, course, tagsById, half = courseHalf(course))
   }
   const tagList = Object.entries(tagCount).map(([id, n]) => ({ tag: tagsById[id], n }))
     .sort((a, b) => b.n - a.n || a.tag.label.localeCompare(b.tag.label, 'de'));
-  return { lessonAvg, lessonCount: lessonVals.length, missing, lzkAvg, kaAvg, somi, total, report: tendencyReport(total), risk: isAtRisk(total), absent: missing >= 3 && missing / (lessonVals.length + missing) >= 0.2, trend, tagList };
+  return { lessonAvg, lessonCount: lessonVals.length, missing, late, lzkAvg, kaAvg, somi, total, report: tendencyReport(total), risk: isAtRisk(total), absent: missing >= 3 && missing / (lessonVals.length + missing) >= 0.2, trend, tagList };
 }
 
 // Sortierung nach Nachname: „Nachname, Vorname“ → Teil vor dem Komma, sonst letztes Wort
@@ -673,6 +674,29 @@ export function todaysLessons(state, now = new Date()) {
   });
   return list;
 }
+
+/* ---------- Anwesenheit wie im Klassenbuch ---------- */
+// Fehlen = Stundenbewertung „fehlt“; zu spät = Beobachtung „Verspätet“ (t_vs)
+export const LATE_TAG = 't_vs';
+export const isAbsent = (e) => !!e && e.grade === 'fehlt';
+export const isLate = (e) => !!e && e.grade !== 'fehlt' && (e.tags || []).includes(LATE_TAG);
+const byDateAsc = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+// Alle Stunden eines Kurses (ganzes Schuljahr), in denen das Kind gefehlt hat oder zu spät kam
+export function attendance(course, pid) {
+  const ls = [...(course.lessons || [])].filter((l) => l.entries && l.entries[pid]).sort(byDateAsc);
+  return { absent: ls.filter((l) => isAbsent(l.entries[pid])), late: ls.filter((l) => isLate(l.entries[pid])), total: ls.length };
+}
+// Anwesenheit eines Kindes in einer Stunde setzen: 'da' | 'spaet' | 'fehlt'
+export function setPresence(lesson, pid, status) {
+  if (!lesson.entries) lesson.entries = {};
+  const e = lesson.entries[pid] || (lesson.entries[pid] = emptyEntry());
+  e.tags = (e.tags || []).filter((t) => t !== LATE_TAG);
+  if (status === 'fehlt') { e.grade = 'fehlt'; return; }
+  if (e.grade === 'fehlt') e.grade = 'o';
+  if (status === 'spaet') e.tags.push(LATE_TAG);
+}
+export const presenceOf = (e) => (isAbsent(e) ? 'fehlt' : isLate(e) ? 'spaet' : 'da');
+export const fmtDates = (ls) => ls.map((l) => fmtDateShort(l.date)).join(', ');
 
 /* ---------- Hinweise zu auffälligen Schülern ---------- */
 // schwach: die letzten 3 bewerteten Stunden alle „-“ oder „--“; fehlt oft: in den letzten 5 Stunden mind. 3× gefehlt

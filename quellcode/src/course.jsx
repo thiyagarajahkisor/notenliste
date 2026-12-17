@@ -712,7 +712,7 @@ function ParentsSheet({ course, rows, state, half, withKA }) {
               <th />{quarters && <th />}
               {withKA && <th colSpan={ka.length + 1} className="p-1 text-center border-l border-slate-300">Klassenarbeiten</th>}
               {lzk.length > 0 && <th colSpan={lzk.length} className="p-1 text-center border-l border-slate-300">{withKA ? 'Lernzielkontrollen' : 'Tests'}</th>}
-              <th colSpan={5} />
+              <th colSpan={6} />
             </tr>
           )}
           <tr className="text-left border-b-2 border-slate-400 align-bottom">
@@ -724,6 +724,7 @@ function ParentsSheet({ course, rows, state, half, withKA }) {
             <th className="p-1 text-center border-l border-slate-300">SoMi</th>
             <th className="p-1 text-center">Gesamt</th>
             <th className="p-1 text-center">Gefehlt</th>
+            <th className="p-1 text-center">Zu spät</th>
             <th className="p-1">Beobachtungen</th>
             <th className="p-1" style={{ width: '22%' }}>Notizen</th>
           </tr>
@@ -741,6 +742,7 @@ function ParentsSheet({ course, rows, state, half, withKA }) {
                 <td className="p-1 text-center border-l border-slate-300">{tg(r.somi)}</td>
                 <td className="p-1 text-center font-semibold">{r.report == null ? '–' : L.fmtGrade(r.report)}</td>
                 <td className="p-1 text-center">{r.missing ? `${r.missing}×` : '–'}</td>
+                <td className="p-1 text-center">{r.late ? `${r.late}×` : '–'}</td>
                 <td className="p-1">{r.tagList.slice(0, 4).map((t) => `${t.tag.label} (${t.n}×)`).join(', ') || '–'}</td>
                 <td className="p-1" style={{ height: '13mm' }} />
               </tr>
@@ -908,7 +910,7 @@ function StudentDetail({ pid, onClose, rows, course, tagsById, openPupil, half }
         <div className={`rounded-xl px-3 py-2 ${r.risk ? 'bg-orange-50' : 'bg-sky-50'}`}><div className="text-[11px] uppercase tracking-wider text-slate-500">Zeugnis</div><div className="font-display text-xl font-semibold text-slate-900 flex items-center gap-2">{r.report == null ? '–' : L.fmtGrade(r.report)}<TrendIcon trend={r.trend} /></div></div>
       </div>
       {r.risk && <p className="mt-2 text-sm text-orange-800 flex items-center gap-1.5"><AlertTriangle size={16} />Gefährdet: Der Schnitt entspricht 4- oder schlechter.</p>}
-      <p className="mt-2 text-sm text-slate-600">Gefehlt: {r.missing ? `${r.missing}× in ${r.lessonCount + r.missing} bewerteten Stunden` : 'nie'}{r.absent ? ' (oft)' : ''}</p>
+      <p className="mt-2 text-sm text-slate-600">Gefehlt: {r.missing ? `${r.missing}× in ${r.lessonCount + r.missing} bewerteten Stunden` : 'nie'}{r.absent ? ' (oft)' : ''} · Zu spät: {r.late ? `${r.late}×` : 'nie'}</p>
       {r.tagList.length > 0 && <div className="mt-4"><div className={label}>Beobachtungen</div><div className="flex flex-wrap gap-1.5">{r.tagList.map((t) => <TagPill key={t.tag.id} tag={t.tag} n={t.n} />)}</div></div>}
       <div className="mt-5">
         <div className={label}>Alle Stunden und Noten</div>

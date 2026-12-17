@@ -13,6 +13,7 @@ import * as C from './crypto.js';
 import { CHIP, gradeTone, btn, btnPrimary, btnGhost, input, card, label, Logo, Modal, ConfirmButton, ActionButton, Help, TrendIcon, EmptyState, Segmented, PupilBadges, FOERDER_AREAS, GradeKeys } from './ui.jsx';
 import { DevChart, PupilSheet, SUBJECT_COLORS } from './sheet.jsx';
 import { LessonTab, GradebookTab, DashboardTab, CourseAdminTab, CourseForm, CourseMenu, addNamesToCourse } from './course.jsx';
+import { CourseStudentsModal, CourseLessonsModal, PupilAttendance } from './overview.jsx';
 
 /* ---------- Plattform-Helfer ---------- */
 
@@ -332,8 +333,11 @@ function SyncBadge({ sync, refreshing, onRefresh, onSetup }) {
 
 /* ---------- Startseite: Kursübersicht ---------- */
 
-function HomeView({ state, update, notify, tagsById, openCourse, goSettings, sync, doRefresh, syncRef }) {
+function HomeView({ state, update, notify, tagsById, openCourse, openPupil, goSettings, sync, doRefresh, syncRef }) {
   const [creating, setCreating] = useState(false);
+  const [overview, setOverview] = useState(null); // { id, kind: 'schueler' | 'stunden' }
+  const ovCourse = overview ? state.courses.find((c) => c.id === overview.id) : null;
+  const showList = (id) => (kind) => setOverview({ id, kind });
   const [showArchive, setShowArchive] = useState(false);
   const [menuId, setMenuId] = useState(null);
   const menuCourse = menuId ? state.courses.find((c) => c.id === menuId) : null;
@@ -362,7 +366,7 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-semibold text-slate-900">Meine Kurse</h1>
-          <p className="text-slate-500 text-sm">Schuljahr {L.currentSchoolYear()} · Kurs antippen zum Öffnen, <MoreHorizontal size={16} className="inline -mt-0.5" /> zum Ändern oder Löschen.</p>
+          <p className="text-slate-500 text-sm">Schuljahr {L.currentSchoolYear()} · Kurs antippen zum Öffnen, Schüler oder Stunden antippen für die Übersicht, <MoreHorizontal size={16} className="inline -mt-0.5" /> zum Ändern oder Löschen.</p>
         </div>
         <button className={btnPrimary} onClick={() => setCreating(true)}><Plus size={18} />Neuer Kurs</button>
       </div>
@@ -402,7 +406,7 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
         </div>
       )}
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        {active.map((c) => <CourseCard key={c.id} c={c} tagsById={tagsById} color={subjectColor(c.subject, allSubjects)} onOpen={() => openCourse(c.id)} onMenu={() => setMenuId(c.id)} state={state} />)}
+        {active.map((c) => <CourseCard key={c.id} c={c} tagsById={tagsById} color={subjectColor(c.subject, allSubjects)} onOpen={() => openCourse(c.id)} onMenu={() => setMenuId(c.id)} onList={showList(c.id)} state={state} />)}
       </div>
 
       {archived.length > 0 && (
@@ -416,13 +420,15 @@ function HomeView({ state, update, notify, tagsById, openCourse, goSettings, syn
             <div key={y} className="mt-2">
               <div className={label}>Schuljahr {y}</div>
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {byYear[y].map((c) => <CourseCard key={c.id} c={c} tagsById={tagsById} color={subjectColor(c.subject, allSubjects)} onOpen={() => openCourse(c.id)} onMenu={() => setMenuId(c.id)} archived />)}
+                {byYear[y].map((c) => <CourseCard key={c.id} c={c} tagsById={tagsById} color={subjectColor(c.subject, allSubjects)} onOpen={() => openCourse(c.id)} onMenu={() => setMenuId(c.id)} onList={showList(c.id)} archived />)}
               </div>
             </div>
           ))}
         </section>
       )}
 
+      {ovCourse && overview.kind === 'schueler' && <CourseStudentsModal state={state} course={ovCourse} tagsById={tagsById} openPupil={openPupil} onClose={() => setOverview(null)} />}
+      {ovCourse && overview.kind === 'stunden' && <CourseLessonsModal state={state} update={update} notify={notify} course={ovCourse} readOnly={!!ovCourse.archived} onClose={() => setOverview(null)} />}
       {menuCourse && <CourseMenu state={state} update={update} notify={notify} course={menuCourse} tagsById={tagsById} onClose={() => setMenuId(null)} onOpen={() => openCourse(menuCourse.id)} />}
 
       <Modal open={creating} onClose={() => setCreating(false)} title="Neuer Kurs">
@@ -466,14 +472,14 @@ function CardAlerts({ c, state, archived }) {
   );
 }
 
-function CourseCardBody({ c, tagsById, color, onOpen, archived, state }) {
+function CourseCardBody({ c, tagsById, color, onOpen, onList, archived, state }) {
   const last = c.lessons.reduce((m, l) => (l.date > m ? l.date : m), '');
   const avg = useMemo(() => {
     const vals = c.studentIds.map((id) => L.computeStudent(id, c, tagsById).total).filter((v) => v != null);
     return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
   }, [c, tagsById]);
   return (
-    <button onClick={onOpen} className={`w-full text-left ${card} p-4 pr-14 min-h-[150px] flex flex-col gap-3 hover:border-sky-300 hover:shadow-md active:scale-[.99] transition ${archived ? 'opacity-80' : ''}`}>
+    <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen(); } }} className={`w-full text-left cursor-pointer ${card} p-4 pr-14 min-h-[150px] flex flex-col gap-3 hover:border-sky-300 hover:shadow-md active:scale-[.99] transition ${archived ? 'opacity-80' : ''}`}>
       <div className="flex items-start gap-3">
         <span className="h-12 min-w-[48px] px-2 rounded-2xl flex items-center justify-center font-display font-bold text-lg text-white" style={{ background: color }}>{c.name}</span>
         <div className="min-w-0 flex-1">
@@ -484,11 +490,11 @@ function CourseCardBody({ c, tagsById, color, onOpen, archived, state }) {
       </div>
       <CardAlerts c={c} state={state} archived={archived} />
       <div className="-mr-10 mt-auto grid grid-cols-3 gap-2 text-center">
-        <div className="rounded-xl bg-slate-50 py-1.5"><div className="font-semibold tabular-nums">{c.studentIds.length}</div><div className="text-[11px] text-slate-500">Schüler</div></div>
-        <div className="rounded-xl bg-slate-50 py-1.5"><div className="font-semibold tabular-nums">{c.lessons.length}</div><div className="text-[11px] text-slate-500">{last ? `zuletzt ${L.fmtDateShort(last)}` : 'Stunden'}</div></div>
+        <button type="button" onClick={(e) => { e.stopPropagation(); onList('schueler'); }} className="rounded-xl bg-slate-50 py-1.5 hover:bg-sky-50 hover:ring-1 hover:ring-sky-200" aria-label={`Schülerliste ${c.name}`}><div className="font-semibold tabular-nums">{c.studentIds.length}</div><div className="text-[11px] text-slate-500">Schüler</div></button>
+        <button type="button" onClick={(e) => { e.stopPropagation(); onList('stunden'); }} className="rounded-xl bg-slate-50 py-1.5 hover:bg-sky-50 hover:ring-1 hover:ring-sky-200" aria-label={`Stundenübersicht ${c.name}`}><div className="font-semibold tabular-nums">{c.lessons.length}</div><div className="text-[11px] text-slate-500">{last ? `zuletzt ${L.fmtDateShort(last)}` : 'Stunden'}</div></button>
         <div className="rounded-xl bg-slate-50 py-1.5"><div className={`font-semibold tabular-nums ${gradeTone(avg)}`}>{L.fmtNum(avg)}</div><div className="text-[11px] text-slate-500">Kursschnitt</div></div>
       </div>
-    </button>
+    </div>
   );
 }
 
@@ -639,6 +645,7 @@ function PupilProfile({ state, update, notify, tagsById, pid, onClose, openCours
         </form>
       )}
       <PupilInfo pupil={pupil} update={update} notify={notify} />
+      <PupilAttendance courses={activeCourses} pid={pid} />
       {activeCourses.length > 0 && (
         <div className="flex flex-wrap gap-2 mb-4">
           {activeCourses.map((c) => {
