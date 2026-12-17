@@ -138,7 +138,7 @@ export function PupilSheet({ state, pupil, tagsById, last = true }) {
         const withKA = L.hasKA(c);
         const lessons = L.inHalf(c.lessons, half).filter((l) => l.entries[pupil.id]).sort((a, b) => (a.date < b.date ? -1 : 1));
         const marks = Object.fromEntries(LESSON_MARKS.map(([m]) => [m, 0]));
-        lessons.forEach((l) => { const g = l.entries[pupil.id].grade; if (g in marks) marks[g]++; });
+        lessons.forEach((l) => { const e = l.entries[pupil.id]; if (e.grade === 'fehlt' ? L.isAbsent(e) : e.grade in marks) marks[e.grade]++; });
         const notes = lessons.filter((l) => l.entries[pupil.id].note).slice(-6).reverse();
         const byCat = CAT.map(([cat, title, col]) => [title, col, r.tagList.filter((t) => t.tag.cat === cat)]).filter(([, , l]) => l.length);
         const exams = L.inHalf(c.exams, half).filter((x) => x.grades && x.grades[pupil.id] != null).sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -158,7 +158,7 @@ export function PupilSheet({ state, pupil, tagsById, last = true }) {
               {att.total > 0 && (
                 <div style={{ marginTop: '1.5mm', fontSize: '9pt' }}>
                   <b>Fehlzeiten im Schuljahr ({att.total} Stunden): </b>
-                  {att.absent.length ? `gefehlt ${att.absent.length}× (${L.fmtDates(att.absent)})` : 'nie gefehlt'}
+                  {att.absent.length ? `gefehlt ${att.absent.length}×${att.unexcused.length ? `, davon ${att.unexcused.length}× unentschuldigt` : ''} (${L.fmtDates(att.absent, pupil.id)})` : 'nie gefehlt'}
                   {att.late.length ? ` · zu spät ${att.late.length}× (${L.fmtDates(att.late)})` : ' · nie zu spät'}
                 </div>
               )}
